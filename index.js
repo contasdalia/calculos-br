@@ -806,3 +806,81 @@ export function aposentadoriaINSS({ nascimento, sexo, contribAte13nov2019Meses =
     media: r2(media), mediaLimitada, regras: lista, maisCedo: maisCedo?.id ?? null, maiorValor: maiorValor?.id ?? null, espera, avisos,
   };
 }
+
+// ---------- Crédito presumido de CBS sobre o estoque de abertura (2027) ----------
+// LC 214/2025 art. 381; Decreto 12.955/2026 arts. 605–611 (redação do Dec. 13.194/2026); NT EFD-Contribuições 013/2026
+// (registro F150 e Anexo V). Textos conferidos em produtos/estoque-cbs/.
+export const ESTOQUE_CBS = {
+  inventario: '2026-12-31', prazo: '2027-06-30', parcelas: 12,
+  nacional: { pis: 1.65, cofins: 7.6 },
+  // Alíquotas gerais do PIS/Cofins-Importação (Lei 10.865/2004, art. 8º), sem o adicional do § 21. Item com alíquota
+  // específica na importação informa a sua.
+  importado: { pis: 2.1, cofins: 9.65 },
+  descricoes: {
+    1: ['nacional', 'Bens nacionais: estoque do regime cumulativo (Lucro Presumido ou Arbitrado)'],
+    2: ['importado', 'Bens importados: estoque do regime cumulativo'],
+    3: ['nacional', 'Bens nacionais: parcela cumulativa do regime misto (Lucro Real com receitas cumulativas)'],
+    4: ['importado', 'Bens importados: parcela cumulativa do regime misto'],
+    5: ['nacional', 'Medicamentos com PIS/Cofins monofásico ou por substituição na compra (Lei 10.147/2000)'],
+    6: ['nacional', 'Veículos, autopeças, pneus e câmaras com incidência monofásica (Lei 10.485/2002)'],
+    7: ['nacional', 'Bens do art. 43 da MP 2.158-35/2001 (substituição tributária)'],
+    8: ['nacional', 'Cigarros (art. 53 da Lei 9.532/1997)'],
+  },
+};
+
+// itens: [{ descricao, ncm, quantidade, custoUnitario | valor, codigo (Anexo V), semDireito, devolvido, aliqPis, aliqCofins }]
+// devolvido: valor do item devolvido a partir de 1º/01/2027 e antes de transmitir o F150; soma no campo 04 (NT 013/2026).
+// Devolve a memória por item, as linhas do F150 (uma por código e alíquota) e as 12 parcelas.
+export function creditoEstoqueCBS(itens) {
+  if (!Array.isArray(itens) || !itens.length) return { erro: 'Informe ao menos um item do estoque.' };
+  const E = ESTOQUE_CBS; const memoria = []; const linhas = new Map();
+  for (const [n, it] of itens.entries()) {
+    const ref = `Item ${n + 1}${it.descricao ? ` (${String(it.descricao).slice(0, 40)})` : ''}`;
+    const codigo = Number(it.codigo ?? 1);
+    const desc = E.descricoes[codigo];
+    if (!desc) return { erro: `${ref}: código de descrição do estoque inválido (use de 1 a 8 da tabela do F150; itens com alíquota por unidade, códigos 21 e 41, ficam fora desta conta).` };
+    const origem = desc[0];
+    // Valor de cada item arredondado em centavos, como no Livro de Inventário; as linhas somam esses valores.
+    const valor = r2(it.valor !== undefined && it.valor !== '' ? Number(it.valor) : Number(it.quantidade) * Number(it.custoUnitario));
+    if (!Number.isFinite(valor) || valor < 0) return { erro: `${ref}: informe quantidade e custo unitário (ou o valor) sem números negativos.` };
+    const padrao = E[origem];
+    const aliqPis = origem === 'importado' && it.aliqPis !== undefined && it.aliqPis !== '' ? Number(it.aliqPis) : padrao.pis;
+    const aliqCofins = origem === 'importado' && it.aliqCofins !== undefined && it.aliqCofins !== '' ? Number(it.aliqCofins) : padrao.cofins;
+    if (!(aliqPis >= 0 && aliqCofins >= 0)) return { erro: `${ref}: alíquotas da importação inválidas.` };
+    const semDireito = Boolean(it.semDireito);
+    const devolvido = Number(it.devolvido ?? 0);
+    if (!(devolvido >= 0)) return { erro: `${ref}: valor devolvido inválido.` };
+    const fora = semDireito ? valor : Math.min(valor, r2(devolvido));
+    const base = r2(valor - fora);
+    memoria.push({
+      descricao: it.descricao ?? '', ncm: it.ncm ?? '', quantidade: it.quantidade ?? null, custoUnitario: it.custoUnitario ?? null,
+      valor, codigo, origem, semDireito, motivo: semDireito ? it.motivo ?? '' : '', devolvido: semDireito ? 0 : fora, aliqPis, aliqCofins,
+      base: r2(base), credito: r2(base * (aliqPis + aliqCofins) / 100),
+    });
+    const chave = `${codigo}|${aliqPis}|${aliqCofins}`;
+    const l = linhas.get(chave) ?? { codigo, descricao: desc[1], origem, aliqPis, aliqCofins, total: 0, semDireito: 0, itens: 0 };
+    l.total += valor; l.semDireito += fora; l.itens += 1;
+    linhas.set(chave, l);
+  }
+  // Campos do F150 com duas casas, na ordem do leiaute: 05 = 03 − 04; 06 = 05 / 12; 09 = 06 × 08 / 100; 12 = 06 × 11 / 100.
+  // Linha só com estoque: item que arredonda para R$ 0,00 não gera registro vazio.
+  const f150 = [...linhas.values()].filter((l) => r2(l.total) > 0).sort((a, b) => a.codigo - b.codigo || a.aliqPis - b.aliqPis).map((l) => {
+    const VL_TOT_EST = r2(l.total), EST_IMP = r2(l.semDireito), VL_BC_EST = r2(VL_TOT_EST - EST_IMP);
+    const VL_BC_MEN_EST = r2(VL_BC_EST / E.parcelas);
+    const VL_CRED_PIS = r2(VL_BC_MEN_EST * l.aliqPis / 100), VL_CRED_COFINS = r2(VL_BC_MEN_EST * l.aliqCofins / 100);
+    return { REG: 'F150', NAT_BC_CRED: '18', VL_TOT_EST, EST_IMP, VL_BC_EST, VL_BC_MEN_EST, CST_PIS: '50', ALIQ_PIS: l.aliqPis, VL_CRED_PIS, CST_COFINS: '50', ALIQ_COFINS: l.aliqCofins, VL_CRED_COFINS, DESC_EST: String(l.codigo), descricao: l.descricao, origem: l.origem, itens: l.itens, mensal: r2(VL_CRED_PIS + VL_CRED_COFINS) };
+  });
+  const parcela = r2(f150.reduce((s, l) => s + l.mensal, 0));
+  const direto = r2(memoria.reduce((s, m) => s + m.base * (m.aliqPis + m.aliqCofins) / 100, 0));
+  return {
+    itens: memoria, f150, parcela, parcelas: E.parcelas, total: r2(parcela * E.parcelas), direto,
+    estoque: r2(memoria.reduce((s, m) => s + m.valor, 0)), semDireito: r2(memoria.reduce((s, m) => s + m.valor - m.base, 0)),
+    prazo: E.prazo, inventario: E.inventario,
+  };
+}
+
+// Linha do registro F150 no formato da EFD (campos separados por |, valores com vírgula). COD_CTA fica vazio.
+export function linhaF150(l) {
+  const v = (x, casas = 2) => Number(x).toFixed(casas).replace('.', ',');
+  return `|F150|18|${v(l.VL_TOT_EST)}|${v(l.EST_IMP)}|${v(l.VL_BC_EST)}|${v(l.VL_BC_MEN_EST)}|${l.CST_PIS}|${v(l.ALIQ_PIS, 4)}|${v(l.VL_CRED_PIS)}|${l.CST_COFINS}|${v(l.ALIQ_COFINS, 4)}|${v(l.VL_CRED_COFINS)}|${l.DESC_EST}||`;
+}

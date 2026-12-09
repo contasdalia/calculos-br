@@ -37,6 +37,16 @@ const a = aposentadoriaINSS({
   mediaSalarial: 3000, dataReferencia: '2026-12-01',
 });
 a.maisCedo; // 'art16' (idade mínima progressiva, em 2028-12-20)
+
+// Crédito presumido de CBS sobre o estoque de abertura (Decreto 12.955/2026, arts. 605 a 611)
+// e as linhas do registro F150 da EFD-Contribuições (NT 013/2026)
+import { creditoEstoqueCBS, linhaF150 } from 'calculos-br';
+const e = creditoEstoqueCBS([
+  { descricao: 'Mercadoria', quantidade: 100, custoUnitario: 2500, codigo: 1 },            // Lucro Presumido
+  { descricao: 'Compra de pessoa física', valor: 20000, codigo: 1, semDireito: true },   // vai no campo 04
+]);
+e.parcela;           // 1927.08 (12 parcelas mensais)
+linhaF150(e.f150[0]); // '|F150|18|270000,00|20000,00|250000,00|20833,33|50|1,6500|343,75|50|7,6000|1583,33|1||'
 ```
 
 ## O que tem
@@ -46,7 +56,7 @@ a.maisCedo; // 'art16' (idade mínima progressiva, em 2028-12-20)
 | Folha | `salarioLiquido`, `inss`, `irrf`, `redutorIR`, `horaExtra`, `adicionalNoturno`, `insalubridade`, `periculosidade`, `salarioFamilia` |
 | Férias, 13º e rescisão | `ferias`, `decimoTerceiro`, `rescisao`, `diasAvisoPrevio`, `avosPeriodo`, `avosCalendario`, `anosCompletos`, `seguroDesemprego` |
 | Previdência | `aposentadoriaINSS`, `pontosExigidos`, `idadeProgressivaMeses`, `coeficienteINSS`, `fatorPrevidenciario` |
-| Reforma tributária | `precoCBS` (CBS 2027), `aliquotaSimples`, `simplesDentroFora` (Simples Nacional: CBS/IBS dentro ou fora do DAS), `aluguelPFxHolding` |
+| Reforma tributária | `precoCBS` (CBS 2027), `creditoEstoqueCBS` e `linhaF150` (crédito de CBS sobre o estoque de abertura e registro F150), `aliquotaSimples`, `simplesDentroFora` (Simples Nacional: CBS/IBS dentro ou fora do DAS), `aluguelPFxHolding` |
 | Imposto de renda | `aliquotaIRPFM`, `irpfMinimo` (imposto mínimo das altas rendas, Lei 15.270/2025) |
 | Energia solar | `solarFioB` (payback com a transição do Fio B da Lei 14.300/2022), `percentualFioB`, `tir` |
 
