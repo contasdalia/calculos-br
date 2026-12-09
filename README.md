@@ -78,3 +78,10 @@ custoFuncionario({ salario: 3000, regime: 'simples', valeTransporte: 300 }).mens
 custoFuncionario({ salario: 3000, regime: 'normal' }).mensal; // 4866.17 (INSS 20% + RAT 2% + terceiros 5,8%)
 ```
 Regimes: `simples` (Anexos I, II, III, V: CPP no DAS), `simplesIV` (20% + RAT), `normal` (Presumido/Real).
+
+## Servidor MCP (para assistentes de IA)
+
+Os mesmos cálculos estão num servidor MCP público, sem login: `https://lia.contasdalia.com.br/mcp` (Streamable HTTP).
+Ferramentas: `salario_liquido`, `inss`, `decimo_terceiro`, `ferias`, `rescisao`, `hora_extra`, `seguro_desemprego`, `custo_funcionario`, `aviso_previo`, `simples_dentro_fora`, `preco_cbs_2027`.
+
+Exemplo no Claude Code: `claude mcp add --transport http contas-da-lia https://lia.contasdalia.com.br/mcp`
