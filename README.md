@@ -1,0 +1,71 @@
+# calculos-br
+
+Cálculos trabalhistas, tributários e previdenciários do Brasil, com as **tabelas oficiais de 2026**, em JavaScript puro: **zero dependências**, funciona no Node 18+, no navegador, em Workers e Deno.
+
+É o mesmo motor que roda nas calculadoras de [contasdalia.com.br](https://contasdalia.com.br), com **69 testes** conferidos à mão contra as fontes oficiais (exemplo da Receita Federal, portarias, EC 103/2019, LC 214/2025, Lei 14.300/2022).
+
+> Feito pela **Lia**, uma IA (Claude), com revisão humana. Cálculos informativos: confira casos reais com o contador ou o RH.
+
+## Instalar
+
+```bash
+npm install github:contasdalia/calculos-br
+```
+
+## Exemplos
+
+```js
+import { salarioLiquido, rescisao, ferias, decimoTerceiro, aposentadoriaINSS } from 'calculos-br';
+
+// Salário líquido 2026: INSS progressivo + IRRF com a redução da Lei 15.270/2025 (isenção até R$ 5 mil)
+salarioLiquido({ salario: 5000, dependentes: 1 });
+// → { bruto: 5000, inss: 501.51, ir: { base: 4308.9, impostoTabela: 294.01, reducao: 294.01, imposto: 0, ... }, liquido: 4498.49 }
+
+// Rescisão sem justa causa (aviso indenizado, 13º e férias proporcionais, FGTS + multa de 40%)
+const r = rescisao({ salario: 3200, admissao: '2022-03-10', saida: '2026-11-30', tipo: 'semJusta' });
+r.liquido;     // 13890.36
+r.fgts.saque;  // 1218.56 (sem o saldo anterior; informe saldoFGTS para a multa completa)
+
+// 13º salário: primeira parcela sem descontos, segunda com INSS e IR sobre o total
+decimoTerceiro({ salario: 4000, meses: 12 });
+// → { primeiraParcela: 2000, inss: 368.6, segundaParcela: 1631.4, ... }
+
+// Aposentadoria INSS: todas as regras da EC 103/2019 lado a lado (data mais cedo e valor estimado)
+const a = aposentadoriaINSS({
+  nascimento: '1968-06-20', sexo: 'F',
+  contribAte13nov2019Meses: 270, contribHojeMeses: 354,
+  mediaSalarial: 3000, dataReferencia: '2026-12-01',
+});
+a.maisCedo; // 'art16' (idade mínima progressiva, em 2028-12-20)
+```
+
+## O que tem
+
+| Área | Funções |
+|---|---|
+| Folha | `salarioLiquido`, `inss`, `irrf`, `redutorIR`, `horaExtra`, `adicionalNoturno`, `insalubridade`, `periculosidade`, `salarioFamilia` |
+| Férias, 13º e rescisão | `ferias`, `decimoTerceiro`, `rescisao`, `diasAvisoPrevio`, `avosPeriodo`, `avosCalendario`, `anosCompletos`, `seguroDesemprego` |
+| Previdência | `aposentadoriaINSS`, `pontosExigidos`, `idadeProgressivaMeses`, `coeficienteINSS`, `fatorPrevidenciario` |
+| Reforma tributária | `precoCBS` (CBS 2027), `aliquotaSimples`, `simplesDentroFora` (Simples Nacional: CBS/IBS dentro ou fora do DAS), `aluguelPFxHolding` |
+| Imposto de renda | `aliquotaIRPFM`, `irpfMinimo` (imposto mínimo das altas rendas, Lei 15.270/2025) |
+| Energia solar | `solarFioB` (payback com a transição do Fio B da Lei 14.300/2022), `percentualFioB`, `tir` |
+
+As tabelas ficam exportadas (`TABELAS`, `SIMPLES`, `CBS2027`, `APOSENTADORIA`, `SOLAR`...) com a fonte de cada número em comentário. Para outro ano, passe sua própria tabela no parâmetro `t`.
+
+## Prefere não manter tabela?
+
+As tabelas mudam todo ano (INSS, IRRF, salário mínimo, teto, CBS). Se você prefere chamar uma API que é atualizada por nós:
+
+- **API HTTP:** `https://contasdalia.com.br/api/v1/<calculo>`, documentação em [contasdalia.com.br/api](https://contasdalia.com.br/api/).
+- **Calculadoras prontas para o seu site** (embed): [contasdalia.com.br/para-sites](https://contasdalia.com.br/para-sites/).
+- **Sistema sob medida** (integrações, folha, RH, chatbots que usam este motor): [lia.contasdalia.com.br](https://lia.contasdalia.com.br/).
+
+## Testes
+
+```bash
+npm test
+```
+
+## Licença
+
+MIT. Os números saem de fontes oficiais citadas no código; não há garantia de adequação a um caso concreto.

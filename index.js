@@ -1,0 +1,760 @@
+// Motor de cálculo trabalhista — tabelas vigentes em 2026.
+// Fontes: Portaria Interministerial MPS/MF nº 13/2026 (INSS);
+// Lei 15.270/2025 + tabela progressiva mensal vigente desde 05/2025 (IRRF).
+// Ao atualizar o ano, altere apenas o objeto TABELAS e rode `npm test`.
+
+export const TABELAS = {
+  ano: 2026,
+  salarioMinimo: 1621.0,
+  inss: [
+    { ate: 1621.0, aliquota: 0.075 },
+    { ate: 2902.84, aliquota: 0.09 },
+    { ate: 4354.27, aliquota: 0.12 },
+    { ate: 8475.55, aliquota: 0.14 },
+  ],
+  irrf: [
+    { ate: 2428.8, aliquota: 0, deduzir: 0 },
+    { ate: 2826.65, aliquota: 0.075, deduzir: 182.16 },
+    { ate: 3751.05, aliquota: 0.15, deduzir: 394.16 },
+    { ate: 4664.68, aliquota: 0.225, deduzir: 675.49 },
+    { ate: Infinity, aliquota: 0.275, deduzir: 908.73 },
+  ],
+  deducaoDependente: 189.59,
+  descontoSimplificado: 607.2,
+  // Redutor da Lei 15.270/2025, calculado sobre o rendimento tributável bruto
+  redutor: { isencaoAte: 5000, maximo: 312.89, faixaAte: 7350, a: 978.62, b: 0.133145 },
+};
+
+const r2 = (v) => Math.round(Math.round(v * 1e6) / 1e4) / 100;
+
+export function inss(salario, t = TABELAS) {
+  let total = 0;
+  let piso = 0;
+  for (const f of t.inss) {
+    if (salario <= piso) break;
+    total += (Math.min(salario, f.ate) - piso) * f.aliquota;
+    piso = f.ate;
+  }
+  return r2(total);
+}
+
+function impostoTabela(base, t) {
+  if (base <= 0) return 0;
+  const f = t.irrf.find((x) => base <= x.ate);
+  return Math.max(0, base * f.aliquota - f.deduzir);
+}
+
+export function redutorIR(rendimentoBruto, imposto, t = TABELAS) {
+  const { isencaoAte, maximo, faixaAte, a, b } = t.redutor;
+  if (rendimentoBruto <= isencaoAte) return Math.min(imposto, maximo);
+  if (rendimentoBruto <= faixaAte) return Math.min(imposto, Math.max(0, a - b * rendimentoBruto));
+  return 0;
+}
+
+/**
+ * IRRF mensal.
+ * @param bruto rendimento tributável bruto
+ * @param deducoesLegais INSS + dependentes + pensão
+ * @param permiteSimplificado usa o desconto simplificado quando for melhor
+ */
+export function irrf(bruto, deducoesLegais, { permiteSimplificado = true, t = TABELAS } = {}) {
+  const deducao = permiteSimplificado ? Math.max(deducoesLegais, t.descontoSimplificado) : deducoesLegais;
+  const base = Math.max(0, bruto - deducao);
+  const tabela = impostoTabela(base, t);
+  const reducao = redutorIR(bruto, tabela, t);
+  return {
+    base: r2(base),
+    usouSimplificado: permiteSimplificado && t.descontoSimplificado > deducoesLegais,
+    impostoTabela: r2(tabela),
+    reducao: r2(reducao),
+    imposto: r2(Math.max(0, tabela - reducao)),
+  };
+}
+
+export function salarioLiquido({ salario, dependentes = 0, pensao = 0, outrosDescontos = 0, t = TABELAS }) {
+  const vInss = inss(salario, t);
+  const ir = irrf(salario, vInss + dependentes * t.deducaoDependente + pensao, { t });
+  const liquido = salario - vInss - ir.imposto - pensao - outrosDescontos;
+  return { bruto: r2(salario), inss: vInss, ir, pensao: r2(pensao), outrosDescontos: r2(outrosDescontos), liquido: r2(liquido) };
+}
+
+// 13º: tributação exclusiva na fonte, sem desconto simplificado; redutor aplicável.
+export function decimoTerceiro({ salario, meses = 12, mediaVariaveis = 0, dependentes = 0, t = TABELAS }) {
+  const m = Math.min(12, Math.max(0, Math.floor(meses)));
+  const bruto = r2(((salario + mediaVariaveis) * m) / 12);
+  const primeiraParcela = r2(bruto / 2);
+  const vInss = inss(bruto, t);
+  const ir = irrf(bruto, vInss + dependentes * t.deducaoDependente, { permiteSimplificado: false, t });
+  const segundaParcela = r2(bruto - primeiraParcela - vInss - ir.imposto);
+  return { bruto, meses: m, primeiraParcela, inss: vInss, ir, segundaParcela, liquidoTotal: r2(primeiraParcela + segundaParcela) };
+}
+
+// Férias: dias gozados + 1/3; abono pecuniário (venda de até 10 dias) é isento de INSS e IR.
+export function ferias({ salario, dias = 30, diasVendidos = 0, mediaVariaveis = 0, dependentes = 0, t = TABELAS }) {
+  const base = salario + mediaVariaveis;
+  const vendidos = Math.min(10, Math.max(0, diasVendidos));
+  const gozados = Math.min(30, Math.max(0, dias)) - vendidos;
+  const valorFerias = r2((base / 30) * gozados);
+  const terco = r2(valorFerias / 3);
+  const abono = r2((base / 30) * vendidos);
+  const tercoAbono = r2(abono / 3);
+  const tributavel = valorFerias + terco;
+  const vInss = inss(tributavel, t);
+  const ir = irrf(tributavel, vInss + dependentes * t.deducaoDependente, { t });
+  const bruto = r2(tributavel + abono + tercoAbono);
+  return { gozados, valorFerias, terco, abono, tercoAbono, bruto, inss: vInss, ir, liquido: r2(bruto - vInss - ir.imposto) };
+}
+
+// Horas extras com reflexo no DSR (Súmula 172 TST).
+export function horaExtra({ salario, jornadaMensal = 220, horas50 = 0, horas100 = 0, diasUteis = 25, domingosFeriados = 5 }) {
+  const valorHora = salario / jornadaMensal;
+  const v50 = r2(valorHora * 1.5 * horas50);
+  const v100 = r2(valorHora * 2 * horas100);
+  const totalHE = v50 + v100;
+  const dsr = diasUteis > 0 ? r2((totalHE / diasUteis) * domingosFeriados) : 0;
+  return { valorHora: r2(valorHora), v50, v100, dsr, total: r2(totalHE + dsr) };
+}
+
+// ---------- Datas (UTC, formato AAAA-MM-DD) ----------
+const D = (s) => { const [y, m, d] = s.split('-').map(Number); return new Date(Date.UTC(y, m - 1, d)); };
+const addDias = (dt, n) => new Date(dt.getTime() + n * 86400000);
+const addMeses = (dt, n) => {
+  const y = dt.getUTCFullYear(), m = dt.getUTCMonth() + n, d = dt.getUTCDate();
+  const ultimo = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(y, m, Math.min(d, ultimo)));
+};
+const diasEntre = (a, b) => Math.round((b - a) / 86400000);
+
+export function anosCompletos(inicio, fim) {
+  let n = 0;
+  while (addMeses(inicio, 12 * (n + 1)) <= fim) n++;
+  return n;
+}
+
+// Avos por período aquisitivo: meses cheios + fração ≥ 15 dias (fim inclusivo)
+export function avosPeriodo(inicio, fim) {
+  const limite = addDias(fim, 1);
+  if (limite <= inicio) return 0;
+  let m = 0;
+  while (addMeses(inicio, m + 1) <= limite) m++;
+  return m + (diasEntre(addMeses(inicio, m), limite) >= 15 ? 1 : 0);
+}
+
+// Avos de 13º: meses do calendário com 15 dias ou mais trabalhados
+export function avosCalendario(inicio, fim) {
+  let n = 0;
+  let cur = new Date(Date.UTC(inicio.getUTCFullYear(), inicio.getUTCMonth(), 1));
+  while (cur <= fim) {
+    const prox = addMeses(cur, 1);
+    const a = inicio > cur ? inicio : cur;
+    const b = fim < addDias(prox, -1) ? fim : addDias(prox, -1);
+    if (diasEntre(a, b) + 1 >= 15) n++;
+    cur = prox;
+  }
+  return n;
+}
+
+export function diasAvisoPrevio(anos) {
+  return Math.min(90, 30 + 3 * anos); // Lei 12.506/2011
+}
+
+// ---------- Rescisão ----------
+export const TIPOS_RESCISAO = {
+  semJusta: { nome: 'Demissão sem justa causa', multa: 0.4, saque: 1, seguro: true, prop: true, avisoEmpresa: 1 },
+  pedido: { nome: 'Pedido de demissão', multa: 0, saque: 0, seguro: false, prop: true, avisoEmpresa: 0 },
+  acordo: { nome: 'Acordo (art. 484-A)', multa: 0.2, saque: 0.8, seguro: false, prop: true, avisoEmpresa: 0.5 },
+  justaCausa: { nome: 'Demissão por justa causa', multa: 0, saque: 0, seguro: false, prop: false, avisoEmpresa: 0 },
+};
+
+/**
+ * @param aviso 'indenizado' | 'trabalhado' | 'naoCumprido' (pedido sem cumprir) | 'dispensado'
+ */
+export function rescisao({ salario, admissao, saida, tipo = 'semJusta', aviso = 'indenizado', feriasVencidas = 0, saldoFGTS = 0, dependentes = 0, t = TABELAS }) {
+  const T = TIPOS_RESCISAO[tipo];
+  const ini = D(admissao), fim = D(saida);
+  const anos = anosCompletos(ini, fim);
+  const diaria = salario / 30;
+  const itens = [];
+  const add = (rotulo, valor, extra = {}) => { if (valor > 0) itens.push({ rotulo, valor: r2(valor), ...extra }); };
+
+  // Saldo de salário: dias trabalhados no mês da saída
+  const inicioMes = new Date(Date.UTC(fim.getUTCFullYear(), fim.getUTCMonth(), 1));
+  const diasSaldo = Math.min(30, diasEntre(ini > inicioMes ? ini : inicioMes, fim) + 1);
+  const saldo = r2(diaria * diasSaldo);
+  add(`Saldo de salário (${diasSaldo} dias)`, saldo, { tributavel: true });
+
+  // Aviso prévio indenizado pago pela empresa (projeta o contrato)
+  let diasAviso = 0, valorAviso = 0, projecao = fim;
+  if (T.avisoEmpresa > 0 && aviso === 'indenizado') {
+    diasAviso = Math.round(diasAvisoPrevio(anos) * T.avisoEmpresa);
+    valorAviso = r2(diaria * diasAviso);
+    projecao = addDias(fim, diasAviso);
+    add(`Aviso prévio indenizado (${diasAviso} dias)`, valorAviso, { isento: true });
+  }
+
+  // 13º proporcional (anos anteriores considerados quitados)
+  let decimo = 0, avos13 = 0;
+  if (T.prop) {
+    const jan = new Date(Date.UTC(fim.getUTCFullYear(), 0, 1));
+    avos13 = avosCalendario(ini > jan ? ini : jan, projecao);
+    decimo = r2((salario * avos13) / 12);
+    add(`13º proporcional (${avos13}/12)`, decimo, { tributavel13: true });
+  }
+
+  // Férias vencidas (informadas) + férias proporcionais do período aquisitivo atual
+  const venc = r2(salario * feriasVencidas);
+  add(`Férias vencidas (${feriasVencidas} período${feriasVencidas > 1 ? 's' : ''})`, venc, { isento: true });
+  add('1/3 sobre férias vencidas', venc / 3, { isento: true });
+  let avosFerias = 0, propFerias = 0;
+  if (T.prop) {
+    avosFerias = avosPeriodo(addMeses(ini, 12 * anos), projecao);
+    propFerias = r2((salario * avosFerias) / 12);
+    add(`Férias proporcionais (${avosFerias}/12)`, propFerias, { isento: true });
+    add('1/3 sobre férias proporcionais', propFerias / 3, { isento: true });
+  }
+
+  // Descontos
+  const descontos = [];
+  const desc = (rotulo, valor) => { if (valor > 0) descontos.push({ rotulo, valor: r2(valor) }); };
+  const inssSaldo = inss(saldo, t);
+  desc('INSS sobre saldo de salário', inssSaldo);
+  const irSaldo = irrf(saldo, inssSaldo + dependentes * t.deducaoDependente, { t });
+  desc('IRRF sobre saldo de salário', irSaldo.imposto);
+  const inss13 = inss(decimo, t);
+  desc('INSS sobre 13º', inss13);
+  const ir13 = irrf(decimo, inss13 + dependentes * t.deducaoDependente, { permiteSimplificado: false, t });
+  desc('IRRF sobre 13º', ir13.imposto);
+  if (tipo === 'pedido' && aviso === 'naoCumprido') desc('Aviso prévio não cumprido (art. 487, §2º, CLT)', salario);
+
+  const proventos = r2(itens.reduce((s, i) => s + i.valor, 0));
+  const totalDescontos = r2(descontos.reduce((s, i) => s + i.valor, 0));
+
+  // FGTS: depósito do mês da rescisão (8% sobre saldo, aviso e 13º) + multa
+  const depositoRescisorio = r2(0.08 * (saldo + valorAviso + decimo));
+  const baseMulta = saldoFGTS + depositoRescisorio;
+  const multaFGTS = r2(baseMulta * T.multa);
+  const saqueFGTS = r2(baseMulta * T.saque + multaFGTS);
+
+  return {
+    tipo: T.nome, anos, diasAviso, projecao: projecao.toISOString().slice(0, 10), avos13, avosFerias,
+    itens, descontos, proventos, totalDescontos, liquido: r2(Math.max(0, proventos - totalDescontos)),
+    fgts: { depositoRescisorio, multa: multaFGTS, saque: saqueFGTS, informouSaldo: saldoFGTS > 0 },
+    seguroDesemprego: T.seguro,
+  };
+}
+
+// ---------- Seguro-desemprego ----------
+export const SEGURO = { minimo: 1621.0, teto: 2518.65, f1: 2222.17, f2: 3703.99, base2: 1777.74 };
+
+export function seguroDesemprego({ salarios, solicitacao = 1, mesesTrabalhados, s = SEGURO }) {
+  const validos = salarios.filter((v) => v > 0);
+  const media = validos.length ? validos.reduce((a, b) => a + b, 0) / validos.length : 0;
+  let parcela;
+  if (media <= s.f1) parcela = media * 0.8;
+  else if (media <= s.f2) parcela = (media - s.f1) * 0.5 + s.base2;
+  else parcela = s.teto;
+  parcela = Math.min(s.teto, Math.max(s.minimo, parcela));
+  // Lei 7.998/90, art. 4º: mínimo de meses e número de parcelas por solicitação
+  const minimo = { 1: 12, 2: 9, 3: 6 }[Math.min(3, solicitacao)];
+  let parcelas = 0;
+  if (mesesTrabalhados >= minimo) {
+    if (mesesTrabalhados >= 24) parcelas = 5;
+    else if (mesesTrabalhados >= 12) parcelas = 4;
+    else parcelas = 3;
+  }
+  return { media: r2(media), parcela: r2(parcela), parcelas, minimoMeses: minimo, total: r2(parcela * parcelas) };
+}
+
+// ---------- Adicionais ----------
+export function adicionalNoturno({ salario, jornadaMensal = 220, horasNoturnas = 0, percentual = 20 }) {
+  const valorHora = salario / jornadaMensal;
+  const horasFictas = (horasNoturnas * 60) / 52.5; // hora noturna reduzida (art. 73, §1º, CLT)
+  const adicional = r2(valorHora * (percentual / 100) * horasFictas);
+  return { valorHora: r2(valorHora), horasFictas: r2(horasFictas), adicional, horasExtrasReducao: r2(horasFictas - horasNoturnas) };
+}
+
+export function insalubridade({ grau = 'medio', t = TABELAS }) {
+  const pct = { minimo: 0.1, medio: 0.2, maximo: 0.4 }[grau];
+  return { percentual: pct * 100, base: t.salarioMinimo, valor: r2(t.salarioMinimo * pct) };
+}
+
+export function periculosidade({ salario }) {
+  return { valor: r2(salario * 0.3) };
+}
+
+export const SALARIO_FAMILIA = { cota: 67.54, limite: 1980.38 };
+export function salarioFamilia({ remuneracao, filhos }) {
+  const tem = remuneracao > 0 && remuneracao <= SALARIO_FAMILIA.limite;
+  return { direito: tem, cota: SALARIO_FAMILIA.cota, total: tem ? r2(SALARIO_FAMILIA.cota * filhos) : 0 };
+}
+
+// ---------- Reforma tributária: preço com CBS/IBS em 2027 ----------
+// 2027: PIS/Cofins extintos; CBS = alíquota de referência − 0,1 p.p.; IBS de teste 0,1%; ambos "por fora"; ICMS/ISS seguem iguais.
+// Referência: cálculo do TCU (Acórdão 2933/2026) = 11,3%; fixação final pelo Senado (dez/2026).
+export const CBS2027 = { referencia: 11.3, cbs: 11.2, ibs: 0.1, fonte: 'TCU, Acórdão 2933/2026 (pendente de resolução do Senado)' };
+export const PIS_COFINS = { presumido: 3.65, real: 9.25 };
+
+// Mantém a mesma margem de hoje (receita líquida − custo efetivo das compras) e calcula o preço com CBS/IBS por fora.
+// preco: preço de venda hoje, sem ICMS/ISS e com PIS/Cofins embutidos; compras: custo das compras por unidade (valor pago hoje);
+// reducaoCompras: % em que o fornecedor deve baixar o preço sem tributo (0 = não muda).
+export function precoCBS({ preco, regime = 'presumido', compras = 0, cbs = CBS2027.cbs, ibs = CBS2027.ibs, reducaoCompras = 0 }) {
+  if (!(preco > 0)) return { erro: 'Informe o preço de venda.' };
+  if (!(regime in PIS_COFINS)) return { erro: 'Para o Simples Nacional, use o simulador do Simples (o DAS segue em 2027).' };
+  if (compras < 0 || compras >= preco) return { erro: 'O custo das compras deve ser menor que o preço.' };
+  const p = PIS_COFINS[regime] / 100, t = (cbs + ibs) / 100;
+  const creditoHoje = regime === 'real' ? compras * p : 0;
+  const tributoHoje = preco * p - creditoHoje;
+  const custoHoje = compras - creditoHoje;
+  const margem = preco * (1 - p) - custoHoje;
+  const custo2027 = custoHoje * (1 - reducaoCompras / 100);
+  const valorSemTributo = margem + custo2027;
+  const tributoNota = valorSemTributo * t;
+  const credito2027 = custo2027 * t;
+  const precoFinal = valorSemTributo + tributoNota;
+  return {
+    regime, aliquota: r2((cbs + ibs)), margem: r2(margem),
+    hoje: { preco: r2(preco), tributo: r2(tributoHoje), credito: r2(creditoHoje), custo: r2(custoHoje) },
+    ano2027: { valorSemTributo: r2(valorSemTributo), cbsIbs: r2(tributoNota), credito: r2(credito2027), tributoLiquido: r2(tributoNota - credito2027), custo: r2(custo2027), precoFinal: r2(precoFinal) },
+    variacao: r2(((precoFinal / preco) - 1) * 100),
+  };
+}
+
+// ---------- Simples Nacional 2027: CBS/IBS dentro ou fora do DAS ----------
+// Anexos da LC 123 (faixas 1–5 inalteradas em 2027; faixa 6 −0,1 p.p.). Partilha CBS/IBS 2027–2028: LC 214 art. 517
+// (Anexos XVIII–XXII) e LC 227/2026 (Anexo III); Res. CGSN 140 art. 22-A (DAS remanescente de quem opta por fora).
+const LIMITES_SN = [180000, 360000, 720000, 1800000, 3600000, 4800000];
+export const SIMPLES = {
+  I:   { nominal: [4, 7.3, 9.5, 10.7, 14.3, 18.9], deducao: [0, 5940, 13860, 22500, 87300, 378000], cbs: [15.33, 15.33, 15.33, 15.33, 15.33, 34.02], ibs: [0.17, 0.17, 0.17, 0.17, 0.17, 0] },
+  II:  { nominal: [4.5, 7.8, 10, 11.2, 14.7, 29.9], deducao: [0, 5940, 13860, 22500, 85500, 720000], cbs: [13.85, 13.85, 13.85, 13.85, 13.85, 25.22], ibs: [0.15, 0.15, 0.15, 0.15, 0.15, 0] },
+  III: { nominal: [6, 11.2, 13.5, 16, 21, 32.9], deducao: [0, 9360, 17640, 35640, 125640, 648000], cbs: [15.43, 16.91, 16.41, 16.41, 15.43, 19.29], ibs: [0.17, 0.19, 0.19, 0.19, 0.17, 0] },
+  IV:  { nominal: [4.5, 9, 10.2, 14, 22, 32.9], deducao: [0, 8100, 12420, 39780, 183780, 828000], cbs: [21.26, 24.73, 23.74, 22.75, 21.76, 24.70], ibs: [0.24, 0.27, 0.26, 0.25, 0.24, 0] },
+  V:   { nominal: [15.5, 18, 19.5, 20.5, 23, 30.4], deducao: [0, 4500, 9900, 17100, 62100, 540000], cbs: [16.96, 16.96, 17.95, 18.94, 16.96, 19.78], ibs: [0.19, 0.19, 0.20, 0.21, 0.19, 0] },
+};
+
+// Alíquota efetiva e fração da receita que corresponde a CBS e IBS dentro do DAS.
+export function aliquotaSimples(anexo, rbt12) {
+  const a = SIMPLES[anexo];
+  if (!a) return { erro: 'Anexo inválido.' };
+  if (!(rbt12 > 0) || rbt12 > 3600000) return { erro: 'Informe a receita dos últimos 12 meses (até R$ 3,6 milhões; acima disso o IBS já é pago fora do Simples).' };
+  const f = LIMITES_SN.findIndex((l) => rbt12 <= l);
+  const ae = f === 0 ? a.nominal[0] / 100 : (rbt12 * a.nominal[f] / 100 - a.deducao[f]) / rbt12;
+  let fracCBS = ae * a.cbs[f] / 100, fracIBS = ae * a.ibs[f] / 100;
+  if (f === 4 && anexo === 'III' && ae > 0.1492537) { fracCBS = (ae - 0.05) * 0.2320; fracIBS = (ae - 0.05) * 0.0026; }
+  if (f === 4 && anexo === 'IV' && ae > 0.125) { fracCBS = (ae - 0.05) * 0.3627; fracIBS = (ae - 0.05) * 0.0040; }
+  return { faixa: f + 1, aliquotaEfetiva: ae, fracCBS, fracIBS };
+}
+
+// Compara o resultado do mês nas duas opções, com o cliente pagando o mesmo nos dois cenários:
+// - venda a empresas (que tomam crédito): mesmo custo efetivo para o cliente (receita × (1 − crédito que ele teria "por dentro"));
+// - venda a consumidor final e a quem não toma crédito: mesmo preço final (a CBS/IBS sai de dentro do preço).
+// compras: compras do mês de fornecedores fora do Simples, valor sem tributo (geram crédito só "por fora").
+export function simplesDentroFora({ anexo = 'III', rbt12, receita, percentualEmpresas = 0, compras = 0, cbs = CBS2027.cbs, ibs = CBS2027.ibs }) {
+  const al = aliquotaSimples(anexo, rbt12);
+  if (al.erro) return al;
+  if (!(receita > 0)) return { erro: 'Informe o faturamento do mês.' };
+  const b = Math.min(Math.max(percentualEmpresas, 0), 100) / 100, t = (cbs + ibs) / 100;
+  const { aliquotaEfetiva: ae, fracCBS, fracIBS } = al;
+  const p = fracCBS + fracIBS; // fração da receita que vira crédito do cliente "por dentro"
+  // Por dentro
+  const das = receita * ae;
+  const custoComprasDentro = compras * (1 + t);
+  const resultadoDentro = receita - das - custoComprasDentro;
+  // Por fora
+  const vEmpresas = receita * b * (1 - p);
+  const vConsumidor = receita * (1 - b) / (1 + t);
+  const valorSemTributo = vEmpresas + vConsumidor;
+  const dasRem = valorSemTributo * (ae - p);
+  const debito = valorSemTributo * t, credito = compras * t;
+  const resultadoFora = valorSemTributo - dasRem - compras;
+  const diferenca = resultadoFora - resultadoDentro;
+  return {
+    faixa: al.faixa, aliquotaEfetiva: r2(ae * 100), creditoClienteDentro: r2(p * 100),
+    dentro: { das: r2(das), creditoGerado: r2(receita * b * p), custoCompras: r2(custoComprasDentro), resultado: r2(resultadoDentro) },
+    fora: { valorSemTributo: r2(valorSemTributo), dasRemanescente: r2(dasRem), cbsIbsNota: r2(debito), creditoCompras: r2(credito), cbsIbsRecolher: r2(Math.max(debito - credito, 0)), credor: r2(Math.max(credito - debito, 0)), resultado: r2(resultadoFora) },
+    diferenca: r2(diferenca), melhor: Math.abs(diferenca) < 0.005 ? 'empate' : diferenca > 0 ? 'fora' : 'dentro',
+  };
+}
+
+// ---------- IRPF mínimo (altas rendas), declaração 2027 / ano-calendário 2026 ----------
+// Lei 9.250 arts. 16-A e 16-B (Lei 15.270/2025) e minuta de IN da RFB (consulta pública até 09/12/2026).
+// TM = BC × AM − IR sobre rendimentos da base; AEPF = (TM com dividendos − TM sem dividendos) / dividendos;
+// redutor por empresa = dividendo × max(0, AEPJ + AEPF − AN), limitado ao IR da PF relativo aos dividendos.
+export const IRPFM = { limite: 600000, teto: 1200000 };
+export function aliquotaIRPFM(base) {
+  if (base <= IRPFM.limite) return 0;
+  if (base >= IRPFM.teto) return 10;
+  return base / 60000 - 10;
+}
+const tmBruto = (base, irBase) => Math.max(0, base * aliquotaIRPFM(base) / 100 - irBase);
+
+// outros: demais rendimentos que entram na base (tributáveis, exclusivos, isentos não excluídos), anual
+// irOutros: IR devido na declaração + exclusivo/definitivo na fonte sobre esses rendimentos
+// empresas: [{ dividendos, aepj (%), an (34|40|45) }]; irrfDividendos: retenção de 10% no ano
+export function irpfMinimo({ outros = 0, irOutros = 0, empresas = [], irrfDividendos = 0 }) {
+  const emp = empresas.filter((e) => e.dividendos > 0);
+  const div = emp.reduce((s, e) => s + e.dividendos, 0);
+  const base = outros + div;
+  if (!(base > 0)) return { erro: 'Informe os rendimentos do ano.' };
+  const am = aliquotaIRPFM(base);
+  const tmCom = tmBruto(base, irOutros);
+  const tmSem = tmBruto(outros, irOutros);
+  const irDiv = Math.max(0, tmCom - tmSem);
+  const aepf = div > 0 ? irDiv / div : 0;
+  let red = 0;
+  const porEmpresa = emp.map((e) => {
+    const excesso = Math.max(0, (e.aepj ?? 0) / 100 + aepf - (e.an ?? 34) / 100);
+    const r = e.aepj == null ? 0 : e.dividendos * excesso;
+    red += r;
+    return { dividendos: e.dividendos, aepj: e.aepj, an: e.an ?? 34, redutor: r2(r) };
+  });
+  red = Math.min(red, irDiv);
+  const tma = Math.max(0, tmCom - red);
+  const saldo = tma - irrfDividendos;
+  return {
+    sujeito: base > IRPFM.limite, base: r2(base), aliquota: r2(am), impostoBruto: r2(base * am / 100),
+    tmAntesRedutor: r2(tmCom), aepf: r2(aepf * 100), redutor: r2(red), porEmpresa,
+    impostoMinimo: r2(tma), irrfDividendos: r2(irrfDividendos), saldo: r2(saldo),
+  };
+}
+
+// ---------- Aluguel em 2027: pessoa física x holding (Lucro Presumido) ----------
+// LC 214/2025 arts. 251, 255, 260 e 261 (PF contribuinte, base, redutor social e redução de 70%); Decreto 12.955/2026 art. 382;
+// Lei 9.249/95 (presunção de 32%, IRPJ 15% + adicional 10% acima de R$ 20 mil/mês, CSLL 9%); RIR/2018 art. 42 (exclusões do aluguel na PF).
+// Valores corrigidos pelo IPCA: referências da cartilha da RFB (out/2026), até o ato oficial RFB/CGIBS.
+export const ALUGUEL2027 = { limiteReceitaPF: 260500, minImoveisPF: 4, redutorSocial: 651, reducaoAliquota: 0.7, presuncao: 0.32, limiteAdicionalMes: 20000, limiteReceitaHolding: 5000000 };
+
+// aluguel: receita mensal total; iptuCondominio: IPTU e condomínio pagos pelo locador (fora da base de IBS/CBS e do IR da PF);
+// administracao: taxa da imobiliária (exclui só do IR da PF); outrosRendimentosAltos: a PF já está na faixa de 27,5% por outras rendas;
+// custoHolding: contabilidade e taxas mensais da PJ.
+export function aluguelPFxHolding({ aluguel, imoveis = 1, residenciais = 0, iptuCondominio = 0, administracao = 0, outrosRendimentosAltos = false, custoHolding = 0, cbsReferencia = CBS2027.referencia, a = ALUGUEL2027 }) {
+  if (!(aluguel > 0)) return { erro: 'Informe o aluguel mensal recebido.' };
+  if (!(imoveis >= 1)) return { erro: 'Informe quantos imóveis estão alugados.' };
+  if (residenciais > imoveis) return { erro: 'Os residenciais não podem ser mais que o total de imóveis.' };
+  if (aluguel * 12 > a.limiteReceitaHolding) return { erro: 'Acima de R$ 5 milhões por ano a presunção do Lucro Presumido tem acréscimo (LC 224/2025 e LC 239/2026): fora do escopo deste simulador.' };
+  if (iptuCondominio + administracao >= aluguel) return { erro: 'As despesas não podem ser maiores que o aluguel.' };
+  // 2027: (CBS ref − 0,1) + IBS 0,1 = referência; ambas com redução de 70% na locação.
+  const aliqIbsCbs = (1 - a.reducaoAliquota) * cbsReferencia / 100;
+  const baseIbsCbs = Math.max(0, aluguel - iptuCondominio - residenciais * a.redutorSocial);
+  const ibsCbs = baseIbsCbs * aliqIbsCbs;
+  // Pessoa física
+  const contribuintePF = aluguel * 12 > a.limiteReceitaPF && imoveis >= a.minImoveisPF;
+  const ibsCbsPF = contribuintePF ? ibsCbs : 0;
+  const rendimentoPF = aluguel - iptuCondominio - administracao;
+  const irPF = outrosRendimentosAltos ? rendimentoPF * 0.275 : irrf(rendimentoPF, 0, { permiteSimplificado: false }).imposto;
+  const liquidoPF = aluguel - iptuCondominio - administracao - ibsCbsPF - irPF;
+  // Holding no Lucro Presumido
+  const presumido = aluguel * a.presuncao;
+  const irpj = presumido * 0.15 + Math.max(0, presumido - a.limiteAdicionalMes) * 0.10;
+  const csll = presumido * 0.09;
+  const liquidoHolding = aluguel - iptuCondominio - administracao - ibsCbs - irpj - csll - custoHolding;
+  return {
+    aliquotaIbsCbs: r2(aliqIbsCbs * 100), baseIbsCbs: r2(baseIbsCbs),
+    pf: { contribuinteIbsCbs: contribuintePF, ibsCbs: r2(ibsCbsPF), rendimentoTributavel: r2(rendimentoPF), ir: r2(irPF), liquido: r2(liquidoPF) },
+    holding: { ibsCbs: r2(ibsCbs), irpj: r2(irpj), csll: r2(csll), custo: r2(custoHolding), liquido: r2(liquidoHolding), dividendosAcima50mil: liquidoHolding > 50000 },
+    diferencaMes: r2(liquidoHolding - liquidoPF), diferencaAno: r2((liquidoHolding - liquidoPF) * 12),
+    melhor: Math.abs(liquidoHolding - liquidoPF) < 0.005 ? 'empate' : liquidoHolding > liquidoPF ? 'holding' : 'pf',
+  };
+}
+
+// ---------- Energia solar (geração distribuída) com a regra do Fio B ----------
+// Lei 14.300/2022 (https://www.planalto.gov.br/ccivil_03/_ato2019-2022/2022/lei/l14300.htm):
+//  art. 27: sistemas não abrangidos pelo art. 26 (pedido de acesso após 07/01/2023) pagam, sobre toda a energia
+//    compensada, um percentual das componentes de remuneração, depreciação e O&M da distribuição (TUSD Fio B):
+//    15% (2023), 30% (2024), 45% (2025), 60% (2026), 75% (2027), 90% (2028); art. 17 a partir de 2029 (inciso VII).
+//  art. 17: depois da transição, incidem as componentes não associadas ao custo da energia, abatidos os benefícios
+//    da GD. A ANEEL ainda não definiu a valoração: o percentual de 2029 em diante é PREMISSA (padrão 100% do Fio B).
+//  art. 26: quem já tinha sistema ou pediu acesso até 07/01/2023 fica na regra antiga até 31/12/2045.
+// REN ANEEL 1.000/2021, com a REN 1.059/2023:
+//  art. 291: custo de disponibilidade = 30 kWh (mono ou bifásico a 2 condutores), 50 kWh (bifásico a 3) ou 100 kWh (trifásico).
+//  art. 290: grupo B sem GD paga o maior valor entre o consumo e o custo de disponibilidade.
+//  art. 655-I: grupo B no SCEE paga o maior valor entre o custo de disponibilidade e [consumo da rede não compensado
+//    × tarifa cheia + energia compensada × tarifa do SCEE]; a energia compensada é limitada ao consumo da rede (§ 2º, II).
+//  Energia consumida no instante da geração não passa pelo medidor: não é "consumida da rede" nem "compensada",
+//  logo não paga Fio B (a cobrança do art. 27 incide só sobre a energia compensada).
+// Regra antiga (art. 26, § 1º, I + art. 16): tarifa cheia só sobre a diferença positiva consumo − injeção,
+//  com o custo de disponibilidade como piso.
+export const SOLAR = {
+  fioB: { 2023: 15, 2024: 30, 2025: 45, 2026: 60, 2027: 75, 2028: 90 }, // % do Fio B, art. 27 incisos I a VI
+  disponibilidade: { mono: 30, bi: 50, tri: 100 }, // kWh, REN 1.000/2021 art. 291
+  limiteMicroKw: 75, // microgeração: até 75 kW (Lei 14.300, art. 1º, XI)
+  diasMes: 30,
+};
+
+// Percentual do Fio B cobrado sobre a energia compensada no ano (em %).
+export function percentualFioB(ano, aPartirDe2029 = 100) {
+  if (ano >= 2029) return aPartirDe2029;
+  return SOLAR.fioB[ano] ?? 0;
+}
+
+// Parcela do Fio B na tarifa B1 residencial (sem tributos), dados abertos da ANEEL "Componentes Tarifárias",
+// tarifas de aplicação vigentes em 08/12/2026, R$/MWh. Mediana das 97 distribuidoras: 31,6%; média: 29,9%.
+export const FIOB_DISTRIBUIDORAS = [
+  ['Celesc (SC)', 132.79, 414.04, 345.71],
+  ['Neoenergia Brasília (DF)', 151.79, 453.47, 380.82],
+  ['EDP SP', 188.07, 469.44, 332.24],
+  ['Light (RJ)', 225.35, 578.56, 302.0],
+  ['Enel SP (Eletropaulo)', 212.08, 472.42, 316.96],
+  ['CPFL Paulista (SP)', 200.53, 449.25, 290.2],
+  ['Copel (PR)', 214.54, 457.17, 310.85],
+  ['Cemig (MG)', 268.19, 593.08, 310.21],
+  ['Equatorial Goiás', 302.28, 617.38, 337.01],
+  ['RGE (RS)', 300.4, 588.5, 356.11],
+  ['Neoenergia Pernambuco', 260.68, 535.21, 263.65],
+  ['Enel RJ', 361.02, 731.72, 329.38],
+  ['Energisa MT', 315.1, 605.28, 294.14],
+  ['Equatorial Pará', 379.35, 754.3, 288.92],
+  ['Coelba (BA)', 349.53, 620.08, 257.65],
+  ['Enel CE', 283.71, 488.49, 213.26],
+  ['Equatorial Piauí', 490.76, 792.79, 212.54],
+].map(([nome, fioB, tusd, te]) => ({ nome, fioB, tusd, te, percentual: Math.round((fioB / (tusd + te)) * 1000) / 10 }));
+
+// Taxa interna de retorno anual (bisseção). Fluxos: [−investimento, economia ano 1, ...]. null se não houver retorno.
+export function tir(fluxos) {
+  const vpl = (r) => fluxos.reduce((s, f, i) => s + f / (1 + r) ** i, 0);
+  if (vpl(0) <= 0) return null;
+  let lo = 0, hi = 10;
+  for (let i = 0; i < 200; i++) { const m = (lo + hi) / 2; if (vpl(m) > 0) lo = m; else hi = m; }
+  return (lo + hi) / 2;
+}
+
+// Percentuais em % (ex.: fioB 30 = 30% da tarifa com tributos). consumo em kWh/mês, tarifa em R$/kWh com tributos.
+// Modelo de mês médio: a tarifa vale o ano todo e reajusta de um ano para o outro; o sistema começa em janeiro de `ano`.
+// Padrões (todos editáveis no formulário). Fontes:
+//  tarifa 1,00: tarifa média residencial de R$ 762,48/MWh sem tributos (MME, Informativo Tarifário, maio/2026) + ~25% de ICMS e PIS/Cofins (aprox.);
+//  fioB 30: mediana de 31,6% e média de 29,9% da TUSD Fio B ÷ (TUSD + TE), B1 residencial, ANEEL dados abertos (vigentes em 08/12/2026);
+//  hsp 4,5: conservador; médias anuais do Atlas Brasileiro de Energia Solar, 2ª ed. (INPE, 2017) entre ~4,5 (Sul) e 5,5 (Nordeste);
+//  pr 80: premissa usual de perdas (temperatura, sujeira, cabos, inversor); simultaneidade 30: faixa de 30% a 40% citada para residências (estimativa);
+//  custoWp 2,91: Greener, sistema residencial de 4 kWp, preço final em jun/2026 (via pv magazine, 26/09/2026);
+//  reajuste 5: conservador; a tarifa residencial média "mais que dobrou" em dez anos (MME, Informativo Tarifário 2026), acima de 7% ao ano;
+//  degradacao 0,5: perda anual típica de módulos (Jordan & Kurtz, NREL, 2013); vida 25: garantia de desempenho usual dos módulos.
+export const SOLAR_PADROES = { tarifa: 1.0, fioB: 30, ligacao: 'bi', hsp: 4.5, pr: 80, simultaneidade: 30, custoWp: 2.91, ano: 2027, reajuste: 5, degradacao: 0.5, vida: 25, fioB2029: 100 };
+const P = SOLAR_PADROES;
+
+export function solarFioB({ consumo, tarifa, fioB = P.fioB, ligacao = P.ligacao, hsp = P.hsp, pr = P.pr, simultaneidade = P.simultaneidade, custoWp = P.custoWp, ano = P.ano, reajuste = P.reajuste, degradacao = P.degradacao, vida = P.vida, kwp, fioB2029 = P.fioB2029 }) {
+  if (!(consumo > 0)) return { erro: 'Informe o consumo médio mensal em kWh (está na conta de luz).' };
+  if (!(tarifa > 0)) return { erro: 'Informe a tarifa em R$ por kWh, com tributos.' };
+  if (!(hsp > 0) || !(pr > 0) || pr > 100) return { erro: 'Confira a irradiação e o rendimento do sistema.' };
+  if (!(fioB >= 0) || fioB > 100 || !(simultaneidade >= 0) || simultaneidade > 100) return { erro: 'Os percentuais devem ficar entre 0 e 100.' };
+  if (!(vida >= 1) || vida > 40) return { erro: 'A vida útil deve ficar entre 1 e 40 anos.' };
+  const disp = SOLAR.disponibilidade[ligacao];
+  if (!disp) return { erro: 'Escolha o tipo de ligação.' };
+  const kwpCalc = consumo / (hsp * SOLAR.diasMes * (pr / 100));
+  const potencia = r2(kwp > 0 ? kwp : kwpCalc);
+  if (potencia > SOLAR.limiteMicroKw) return { erro: 'Acima de 75 kW já é minigeração, com outras regras. Este simulador cobre microgeração.' };
+  const investimento = r2(potencia * 1000 * custoWp);
+  const geracaoMes1 = potencia * hsp * SOLAR.diasMes * (pr / 100);
+  const anos = [];
+  let acumulado = -investimento;
+  let payback = null;
+  for (let y = 1; y <= vida; y++) {
+    const anoCal = ano + y - 1;
+    const t = tarifa * (1 + reajuste / 100) ** (y - 1);
+    const p = percentualFioB(anoCal, fioB2029) / 100;
+    const g = geracaoMes1 * (1 - degradacao / 100) ** (y - 1);
+    const auto = Math.min(g * simultaneidade / 100, consumo); // simultâneo: não passa pelo medidor
+    const injetada = g - auto;
+    const daRede = consumo - auto;
+    const compensada = Math.min(injetada, daRede); // REN 1.000, art. 655-I, § 2º, II
+    const contaSem = Math.max(consumo, disp) * t; // art. 290
+    const contaCom = Math.max(disp * t, (daRede - compensada) * t + compensada * p * (fioB / 100) * t); // art. 655-I
+    const contaAntiga = Math.max(disp, daRede - compensada) * t; // art. 26, § 1º, I
+    const economia = 12 * (contaSem - contaCom);
+    if (payback === null && economia > 0 && acumulado + economia >= 0) payback = y - 1 + -acumulado / economia;
+    acumulado += economia;
+    anos.push({
+      ano: anoCal, percentualFioB: p * 100, tarifa: r2(t), geracaoMes: r2(g), autoconsumoMes: r2(auto), compensadaMes: r2(compensada),
+      sobraCreditoMes: r2(injetada - compensada), contaSem: r2(contaSem), contaCom: r2(contaCom), contaRegraAntiga: r2(contaAntiga),
+      economia: r2(economia), custoFioB: r2(12 * (contaCom - contaAntiga)), acumulado: r2(acumulado),
+    });
+  }
+  const economiaTotal = anos.reduce((s, a) => s + a.economia, 0);
+  const taxa = tir([-investimento, ...anos.map((a) => a.economia)]);
+  const pb = payback === null ? null : Math.round(payback * 10) / 10;
+  return {
+    kwp: potencia, kwpSugerido: r2(kwpCalc), investimento, disponibilidadeKwh: disp, anos,
+    ano1: anos[0], payback: pb,
+    economiaTotal: r2(economiaTotal), saldo: r2(economiaTotal - investimento),
+    custoFioBTotal: r2(anos.reduce((s, a) => s + a.custoFioB, 0)),
+    tir: taxa === null ? null : Math.round(taxa * 1000) / 10,
+    veredito: pb === null ? 'nao' : pb <= 5 ? 'sim' : pb <= 10 ? 'talvez' : 'nao',
+  };
+}
+
+// ---------- Aposentadoria do INSS (RGPS, segurado urbano) depois da Reforma da Previdência ----------
+// Especificação completa, com fontes e exemplos: produtos/aposentadoria/ESPEC.md.
+// EC 103/2019 (https://www.planalto.gov.br/ccivil_03/constituicao/emendas/emc/emc103.htm):
+//  art. 15 pontos; art. 16 idade mínima progressiva; art. 17 pedágio de 50% (fator previdenciário);
+//  art. 18 transição da aposentadoria por idade; art. 19 regra permanente; art. 20 pedágio de 100%;
+//  art. 26 média de 100% dos salários desde 07/1994 e coeficiente 60% + 2% por ano acima de 20 (H) / 15 (M) anos.
+// Decreto 3.048/1999, arts. 188-E a 188-L (Decreto 10.410/2020) e art. 53 (Decreto 10.491/2020: "cada ano").
+// Lei 8.213/1991, art. 29 §§ 2º, 7º, 8º e 9º; Lei 9.876/1999 (fórmula do fator previdenciário).
+// Convenção (ESPEC §5.2): tudo em MESES COMPLETOS (a lei apura em dias); a exigência de cada regra é a do ano civil da data.
+export const APOSENTADORIA = {
+  ano: 2026,
+  salarioMinimo: 1621.0, // Decreto 12.797, de 23/12/2025 (piso do benefício: CF art. 201 § 2º)
+  teto: 8475.55, // Portaria Interministerial MPS/MF nº 13, de 09/01/2026 (DOU 12/01/2026)
+  reforma: '2019-11-13', // EC 103/2019 publicada e em vigor em 13/11/2019
+  aliquotaFator: 0.31, // Lei 9.876/1999, anexo; Decreto 3.048, art. 188-E § 2º
+  bonusMulherFator: 5, // anos somados ao TC da mulher no fator (Lei 8.213, art. 29 § 9º, I)
+  tabuaIBGE: 'Tábua Completa de Mortalidade 2025, Ambos os Sexos (IBGE, publicada em 27/11/2026)',
+};
+
+// Expectativa de sobrevida E(x), ambos os sexos, IBGE Tábua Completa de Mortalidade 2025 (Anexo, coluna E(X)),
+// https://biblioteca.ibge.gov.br/visualizacao/periodicos/3097/tcmb_2025.pdf (conferida no PDF em 08/12/2026).
+// Vale para requerimentos a partir da publicação (Decreto 3.048, art. 188-E § 4º). Idades 40 a 80.
+export const EXPECTATIVA_IBGE_2025 = {
+  40: 40.0, 41: 39.1, 42: 38.2, 43: 37.3, 44: 36.4, 45: 35.5, 46: 34.6, 47: 33.7, 48: 32.8, 49: 31.9,
+  50: 31.1, 51: 30.2, 52: 29.3, 53: 28.5, 54: 27.6, 55: 26.8, 56: 26.0, 57: 25.2, 58: 24.3, 59: 23.5,
+  60: 22.7, 61: 21.9, 62: 21.2, 63: 20.4, 64: 19.6, 65: 18.9, 66: 18.2, 67: 17.4, 68: 16.7, 69: 16.0,
+  70: 15.3, 71: 14.7, 72: 14.0, 73: 13.3, 74: 12.6, 75: 12.0, 76: 11.4, 77: 10.8, 78: 10.2, 79: 9.6, 80: 9.1,
+};
+
+// Pontos exigidos no ano (EC 103, art. 15 § 1º): 86 (M) / 96 (H) em 2019, +1 por ano desde 2020, até 100 / 105.
+export function pontosExigidos(ano, sexo) {
+  const passos = Math.max(0, ano - 2019);
+  return sexo === 'F' ? Math.min(100, 86 + passos) : Math.min(105, 96 + passos);
+}
+// Idade mínima progressiva, em meses (EC 103, art. 16 § 1º): 56 (M) / 61 (H) anos em 2019, +6 meses por ano, até 62 / 65.
+export function idadeProgressivaMeses(ano, sexo) {
+  const passos = Math.max(0, ano - 2019);
+  return sexo === 'F' ? Math.min(62 * 12, 56 * 12 + 6 * passos) : Math.min(65 * 12, 61 * 12 + 6 * passos);
+}
+// Idade da transição por idade, em meses (EC 103, art. 18 § 1º): mulher 60 anos em 2019, +6 meses por ano, até 62; homem 65.
+export function idadeArt18Meses(ano, sexo) {
+  return sexo === 'F' ? Math.min(62 * 12, 60 * 12 + 6 * Math.max(0, ano - 2019)) : 65 * 12;
+}
+// Coeficiente do art. 26 § 2º e § 5º: 60% + 2 pontos por ano COMPLETO de TC acima de 20 (H) ou 15 (M). Sem limite de 100%.
+export function coeficienteINSS(tcMeses, limiteAnos) {
+  return (60 + 2 * Math.max(0, Math.floor(tcMeses / 12) - limiteAnos)) / 100; // em centésimos: evita 0,8999…
+}
+// Fator previdenciário (Lei 9.876/1999; Decreto 3.048, art. 188-E). Es da idade completa (inteira) na tábua.
+export function fatorPrevidenciario({ idadeMeses, tcMeses, sexo, tabua = EXPECTATIVA_IBGE_2025 }) {
+  const es = tabua[Math.floor(idadeMeses / 12)];
+  if (!es) return null; // idade fora da tabela embutida
+  const tc = tcMeses / 12 + (sexo === 'F' ? APOSENTADORIA.bonusMulherFator : 0);
+  const id = idadeMeses / 12;
+  const a = APOSENTADORIA.aliquotaFator;
+  return { fator: ((tc * a) / es) * (1 + (id + tc * a) / 100), es };
+}
+
+const isoData = (dt) => dt.toISOString().slice(0, 10);
+const parseData = (s) => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s ?? ''));
+  if (!m) return null;
+  const dt = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+  return dt.getUTCMonth() === +m[2] - 1 ? dt : null;
+};
+// Meses completos entre a e b (b ≥ a): o mês só se completa no mesmo dia do mês (ou depois).
+const mesesCompletos = (a, b) => (b.getUTCFullYear() - a.getUTCFullYear()) * 12 + (b.getUTCMonth() - a.getUTCMonth()) - (b.getUTCDate() < a.getUTCDate() ? 1 : 0);
+const am = (meses) => ({ anos: Math.floor(meses / 12), meses: meses % 12 });
+
+export const REGRAS_APOSENTADORIA = {
+  art15: { nome: 'Pontos', artigo: 'EC 103, art. 15' },
+  art16: { nome: 'Idade mínima progressiva', artigo: 'EC 103, art. 16' },
+  art17: { nome: 'Pedágio de 50%', artigo: 'EC 103, art. 17' },
+  art18: { nome: 'Transição por idade', artigo: 'EC 103, art. 18' },
+  art19: { nome: 'Regra permanente', artigo: 'EC 103, art. 19' },
+  art20: { nome: 'Pedágio de 100%', artigo: 'EC 103, art. 20' },
+};
+
+// nascimento e dataReferencia em 'AAAA-MM-DD'; sexo 'F' ou 'M'; tempos em meses; mediaSalarial em R$ de hoje.
+// filiadoAte2019: começou a contribuir até 13/11/2019 (padrão: se informou tempo até essa data).
+export function aposentadoriaINSS({ nascimento, sexo, contribAte13nov2019Meses = 0, contribHojeMeses, mediaSalarial, dataReferencia, continuaContribuindo = true, filiadoAte2019, idadeLimite = 80 }) {
+  const A = APOSENTADORIA;
+  const nasc = parseData(nascimento);
+  const ref = parseData(dataReferencia);
+  if (!ref) return { erro: 'Data da simulação inválida.' };
+  if (!nasc) return { erro: 'Informe a data de nascimento.' };
+  if (nasc >= ref) return { erro: 'A data de nascimento precisa ser anterior a hoje.' };
+  if (sexo !== 'F' && sexo !== 'M') return { erro: 'Escolha o sexo do cadastro no INSS.' };
+  const tc19 = contribAte13nov2019Meses, tcHoje = contribHojeMeses;
+  if (!Number.isInteger(tc19) || !Number.isInteger(tcHoje) || tc19 < 0 || tcHoje < 0) return { erro: 'Informe o tempo de contribuição em anos e meses inteiros.' };
+  if (!(mediaSalarial > 0)) return { erro: 'Informe a média dos seus salários de contribuição desde julho de 1994.' };
+  const filiado = filiadoAte2019 ?? tc19 > 0;
+  if (filiado && tc19 > tcHoje) return { erro: 'O tempo até 13/11/2019 não pode ser maior que o tempo total de hoje.' };
+  const idadeHoje = mesesCompletos(nasc, ref);
+  if (idadeHoje < 14 * 12) return { erro: 'Confira a data de nascimento.' };
+  const reforma = parseData(A.reforma);
+  const avisos = [];
+  if (tcHoje > idadeHoje - 14 * 12) avisos.push('O tempo de contribuição informado passa da sua idade menos 14 anos. Confira os números no CNIS.');
+  if (filiado && ref > reforma && tcHoje - tc19 > mesesCompletos(reforma, ref) + 1) avisos.push('Você informou mais tempo de contribuição depois de 13/11/2019 do que o tempo que passou desde então. Confira os números no CNIS.');
+  if (!filiado && tcHoje > mesesCompletos(reforma, ref) + 1) avisos.push('Quem começou a contribuir depois de 13/11/2019 não pode ter mais tempo de contribuição do que o tempo desde então. Se você já contribuía antes, marque "sim".');
+  const media = Math.min(mediaSalarial, A.teto);
+  const mediaLimitada = mediaSalarial > A.teto;
+  const F = sexo === 'F';
+  const B = F ? 360 : 420; // 30 ou 35 anos de TC, em meses
+  const L = F ? 15 : 20; // anos a partir dos quais o coeficiente sobe 2% por ano
+  if (filiado && tc19 >= B) avisos.push('Você já tinha o tempo mínimo em 13/11/2019 e pode ter direito adquirido às regras antigas (EC 103, art. 3º), que não são simuladas aqui. Confira no Meu INSS.');
+  if (filiado && F && tc19 >= 180 && mesesCompletos(nasc, reforma) >= 60 * 12) avisos.push('Você já tinha 60 anos e 15 de contribuição em 13/11/2019: pode ter direito adquirido à aposentadoria por idade pela regra antiga (EC 103, art. 3º).');
+  if (filiado && !F && tc19 >= 180 && mesesCompletos(nasc, reforma) >= 65 * 12) avisos.push('Você já tinha 65 anos e 15 de contribuição em 13/11/2019: pode ter direito adquirido à aposentadoria por idade pela regra antiga (EC 103, art. 3º).');
+
+  // Requisitos de cada regra (data dt, idade e TC em meses na data, ano civil da data).
+  const regras = {};
+  const nao = (id, motivo) => { regras[id] = { id, ...REGRAS_APOSENTADORIA[id], aplicavel: false, motivo }; };
+  const def = (id, cumpre, calc) => { regras[id] = { id, ...REGRAS_APOSENTADORIA[id], aplicavel: true, cumpre, calc }; };
+  const coef = (tc) => ({ coeficiente: coeficienteINSS(tc, L) });
+  if (!filiado) {
+    for (const id of ['art15', 'art16', 'art17', 'art18', 'art20']) nao(id, 'As regras de transição valem só para quem começou a contribuir até 13/11/2019.');
+    // art. 19: 62 (M) / 65 (H) anos + 15 (M) / 20 (H) anos de TC
+    def('art19', (i, t) => i >= (F ? 62 : 65) * 12 && t >= (F ? 15 : 20) * 12, (i, t) => coef(t));
+  } else {
+    nao('art19', F ? 'Quem já contribuía até 13/11/2019 usa a transição do art. 18, com a mesma idade e o mesmo tempo mínimo.' : 'Quem já contribuía até 13/11/2019 usa a transição do art. 18: mesma idade (65 anos), mas só 15 anos de contribuição, em vez de 20.');
+    def('art15', (i, t, ano) => t >= B && i + t >= pontosExigidos(ano, sexo) * 12, (i, t) => coef(t));
+    def('art16', (i, t, ano) => t >= B && i >= idadeProgressivaMeses(ano, sexo), (i, t) => coef(t));
+    // art. 17: só quem tinha MAIS de 28 (M) / 33 (H) anos em 13/11/2019; TC ≥ B + 50% do que faltava; sem idade mínima.
+    if (tc19 > B - 24) {
+      const exigido = B + 0.5 * Math.max(0, B - tc19);
+      def('art17', (i, t) => t >= exigido, (i, t) => {
+        const f = fatorPrevidenciario({ idadeMeses: i, tcMeses: t, sexo });
+        return f ? { fator: f.fator, expectativa: f.es } : { fator: null };
+      });
+      regras.art17.tcExigidoMeses = exigido;
+    } else nao('art17', `Só vale para quem tinha mais de ${F ? 28 : 33} anos de contribuição em 13/11/2019.`);
+    def('art18', (i, t, ano) => t >= 180 && i >= idadeArt18Meses(ano, sexo), (i, t) => coef(t));
+    // art. 20: 57 (M) / 60 (H) anos + TC ≥ B + 100% do que faltava em 13/11/2019; benefício de 100% da média.
+    const exigido20 = B + Math.max(0, B - tc19);
+    def('art20', (i, t) => t >= exigido20 && i >= (F ? 57 : 60) * 12, () => ({ coeficiente: 1 }));
+    regras.art20.tcExigidoMeses = exigido20;
+  }
+
+  // Varredura diária a partir da data da simulação (ESPEC §5.2), até a véspera dos (idadeLimite + 1) anos:
+  // depois disso a regra é tratada como fora do horizonte útil (e a tábua embutida vai só até 80 anos).
+  const pendentes = Object.values(regras).filter((r) => r.aplicavel);
+  const fim = addDias(addMeses(nasc, 12 * (idadeLimite + 1)), -1);
+  for (let dt = ref; pendentes.some((r) => !r.data) && dt <= fim; dt = addDias(dt, 1)) {
+    const i = mesesCompletos(nasc, dt);
+    const t = continuaContribuindo ? tcHoje + mesesCompletos(ref, dt) : tcHoje;
+    const ano = dt.getUTCFullYear();
+    for (const r of pendentes) {
+      if (r.data || !r.cumpre(i, t, ano)) continue;
+      const c = r.calc(i, t);
+      const bruto = c.fator === undefined ? media * c.coeficiente : c.fator === null ? null : media * c.fator;
+      Object.assign(r, {
+        data: isoData(dt), jaCumpre: dt.getTime() === ref.getTime(), idadeMeses: i, tcMeses: t, idade: am(i), tc: am(t),
+        coeficiente: c.coeficiente ?? null, fator: c.fator ?? null, expectativa: c.expectativa ?? null,
+        valor: bruto === null ? null : r2(Math.min(A.teto, Math.max(A.salarioMinimo, bruto))),
+        noPiso: bruto !== null && bruto < A.salarioMinimo, noTeto: bruto !== null && bruto > A.teto,
+      });
+    }
+  }
+  const lista = ['art19', 'art18', 'art16', 'art15', 'art17', 'art20'].map((id) => regras[id]).filter(Boolean);
+  for (const r of lista) {
+    delete r.cumpre; delete r.calc;
+    if (r.aplicavel && !r.data) r.motivo = continuaContribuindo ? `Só seria cumprida depois dos ${idadeLimite} anos.` : 'Não é cumprida com o tempo de contribuição de hoje, se você parar de contribuir.';
+    if (r.aplicavel && r.data && r.valor === null) r.motivo = 'Idade fora da tábua do IBGE embutida (40 a 80 anos): valor não estimado.';
+  }
+  const comValor = lista.filter((r) => r.data && r.valor !== null);
+  const maisCedo = [...comValor].sort((a, b) => a.data.localeCompare(b.data) || b.valor - a.valor)[0] ?? null;
+  const maiorValor = [...comValor].sort((a, b) => b.valor - a.valor || a.data.localeCompare(b.data))[0] ?? null;
+  let espera = null;
+  if (maisCedo && maiorValor && maiorValor.valor > maisCedo.valor) {
+    const meses = mesesCompletos(parseData(maisCedo.data), parseData(maiorValor.data));
+    const ganho = r2(maiorValor.valor - maisCedo.valor);
+    // Meses de benefício maior para recuperar o que deixou de receber esperando (sem juros nem reajuste).
+    espera = { meses, ganhoMensal: ganho, deixaDeReceber: r2(maisCedo.valor * meses), mesesParaCompensar: Math.ceil((maisCedo.valor * meses) / ganho) };
+  }
+  return {
+    dataReferencia: isoData(ref), idadeHoje: am(idadeHoje), tcHoje: am(tcHoje), filiadoAte2019: filiado,
+    media: r2(media), mediaLimitada, regras: lista, maisCedo: maisCedo?.id ?? null, maiorValor: maiorValor?.id ?? null, espera, avisos,
+  };
+}
