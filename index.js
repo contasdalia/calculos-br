@@ -169,7 +169,7 @@ export const TIPOS_RESCISAO = {
 /**
  * @param aviso 'indenizado' | 'trabalhado' | 'naoCumprido' (pedido sem cumprir) | 'dispensado'
  */
-export function rescisao({ salario, admissao, saida, tipo = 'semJusta', aviso = 'indenizado', feriasVencidas = 0, saldoFGTS = 0, dependentes = 0, t = TABELAS }) {
+export function rescisao({ salario, admissao, saida, tipo = 'semJusta', aviso = 'indenizado', feriasVencidas = 0, saldoFGTS = 0, dependentes = 0, adiantamento13 = 0, t = TABELAS }) {
   const T = TIPOS_RESCISAO[tipo];
   const ini = D(admissao), fim = D(saida);
   const anos = anosCompletos(ini, fim);
@@ -195,10 +195,16 @@ export function rescisao({ salario, admissao, saida, tipo = 'semJusta', aviso = 
   // 13º proporcional (anos anteriores considerados quitados)
   let decimo = 0, avos13 = 0;
   if (T.prop) {
-    const jan = new Date(Date.UTC(fim.getUTCFullYear(), 0, 1));
-    avos13 = avosCalendario(ini > jan ? ini : jan, projecao);
-    decimo = r2((salario * avos13) / 12);
-    add(`13º proporcional (${avos13}/12)`, decimo, { tributavel13: true });
+    // Cada ano tem no máximo 12/12. Se a projeção do aviso passa de 31/12, os avos do ano seguinte saem em linha própria.
+    const ano = fim.getUTCFullYear();
+    const jan = new Date(Date.UTC(ano, 0, 1)), dez31 = new Date(Date.UTC(ano, 11, 31));
+    const avosAno = avosCalendario(ini > jan ? ini : jan, projecao < dez31 ? projecao : dez31);
+    const avosSeg = projecao > dez31 ? avosCalendario(new Date(Date.UTC(ano + 1, 0, 1)), projecao) : 0;
+    avos13 = avosAno + avosSeg;
+    const d1 = r2((salario * avosAno) / 12), d2 = r2((salario * avosSeg) / 12);
+    decimo = r2(d1 + d2);
+    add(avosSeg ? `13º proporcional de ${ano} (${avosAno}/12)` : `13º proporcional (${avosAno}/12)`, d1, { tributavel13: true });
+    add(`13º de ${ano + 1} pela projeção do aviso (${avosSeg}/12)`, d2, { tributavel13: true });
   }
 
   // Férias vencidas (informadas) + férias proporcionais do período aquisitivo atual
@@ -224,6 +230,8 @@ export function rescisao({ salario, admissao, saida, tipo = 'semJusta', aviso = 
   desc('INSS sobre 13º', inss13);
   const ir13 = irrf(decimo, inss13 + dependentes * t.deducaoDependente, { permiteSimplificado: false, t });
   desc('IRRF sobre 13º', ir13.imposto);
+  // 1ª parcela do 13º já paga (até 30/11) é abatida na rescisão
+  desc('Adiantamento do 13º já pago (1ª parcela)', Math.max(0, adiantamento13));
   if (tipo === 'pedido' && aviso === 'naoCumprido') desc('Aviso prévio não cumprido (art. 487, §2º, CLT)', salario);
 
   const proventos = r2(itens.reduce((s, i) => s + i.valor, 0));

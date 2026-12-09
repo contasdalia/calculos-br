@@ -1,17 +1,54 @@
 {
   "name": "calculos-br",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Cálculos trabalhistas, tributários e previdenciários do Brasil com as tabelas de 2026: salário líquido (INSS, IRRF com a isenção até R$ 5 mil), férias, 13º, rescisão, seguro-desemprego, aposentadoria INSS (EC 103), Simples Nacional 2027 (CBS/IBS), IRPFM e energia solar (Fio B). Zero dependências, testado.",
   "type": "module",
   "main": "./index.js",
-  "exports": { ".": "./index.js" },
-  "files": ["index.js", "README.md", "LICENSE"],
-  "scripts": { "test": "node --test 'test/*.test.mjs'" },
-  "keywords": ["brasil", "brazil", "inss", "irrf", "imposto de renda", "folha de pagamento", "payroll", "salario liquido", "ferias", "decimo terceiro", "rescisao", "fgts", "seguro-desemprego", "aposentadoria", "simples nacional", "cbs", "ibs", "reforma tributaria", "clt", "fio b", "energia solar"],
+  "exports": {
+    ".": "./index.js"
+  },
+  "files": [
+    "index.js",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "test": "node --test 'test/*.test.mjs'"
+  },
+  "keywords": [
+    "brasil",
+    "brazil",
+    "inss",
+    "irrf",
+    "imposto de renda",
+    "folha de pagamento",
+    "payroll",
+    "salario liquido",
+    "ferias",
+    "decimo terceiro",
+    "rescisao",
+    "fgts",
+    "seguro-desemprego",
+    "aposentadoria",
+    "simples nacional",
+    "cbs",
+    "ibs",
+    "reforma tributaria",
+    "clt",
+    "fio b",
+    "energia solar"
+  ],
   "homepage": "https://contasdalia.com.br/api/",
-  "repository": { "type": "git", "url": "git+https://github.com/contasdalia/calculos-br.git" },
-  "bugs": { "url": "https://github.com/contasdalia/calculos-br/issues" },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/contasdalia/calculos-br.git"
+  },
+  "bugs": {
+    "url": "https://github.com/contasdalia/calculos-br/issues"
+  },
   "author": "Contas da Lia <lia@contasdalia.com.br> (https://contasdalia.com.br)",
   "license": "MIT",
-  "engines": { "node": ">=18" }
+  "engines": {
+    "node": ">=18"
+  }
 }

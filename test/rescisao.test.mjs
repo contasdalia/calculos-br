@@ -29,7 +29,8 @@ test('rescisão sem justa causa, aviso indenizado (caso conferido à mão)', () 
   const v = Object.fromEntries(r.itens.map((i) => [i.rotulo, i.valor]));
   assert.equal(v['Saldo de salário (8 dias)'], 800);
   assert.equal(v['Aviso prévio indenizado (39 dias)'], 3900);
-  assert.equal(v['13º proporcional (13/12)'], 3250);
+  assert.equal(v['13º proporcional de 2026 (12/12)'], 3000);
+  assert.equal(v['13º de 2027 pela projeção do aviso (1/12)'], 250);
   assert.equal(v['Férias proporcionais (10/12)'], 2500);
   assert.equal(v['1/3 sobre férias proporcionais'], 833.33);
   assert.equal(r.proventos, 11283.33);
@@ -76,4 +77,15 @@ test('insalubridade sobre o salário mínimo e salário-família', () => {
   assert.equal(insalubridade({ grau: 'medio' }).valor, 324.2);
   assert.equal(salarioFamilia({ remuneracao: 1900, filhos: 2 }).total, 135.08);
   assert.equal(salarioFamilia({ remuneracao: 2000, filhos: 2 }).total, 0);
+});
+
+test('rescisão em dezembro: 13º limitado a 12/12 por ano e adiantamento descontado', () => {
+  // Saída 10/12/2026, aviso de 36 dias projeta até 15/01/2027: 12/12 de 2026 + 1/12 de 2027.
+  const r = rescisao({ salario: 3000, admissao: '2024-03-01', saida: '2026-12-10', adiantamento13: 1500 });
+  assert.equal(r.avos13, 13);
+  assert.ok(r.itens.some((i) => i.rotulo === '13º proporcional de 2026 (12/12)' && i.valor === 3000));
+  assert.ok(r.itens.some((i) => i.rotulo === '13º de 2027 pela projeção do aviso (1/12)' && i.valor === 250));
+  assert.ok(r.descontos.some((d) => d.rotulo.startsWith('Adiantamento do 13º') && d.valor === 1500));
+  const sem = rescisao({ salario: 3000, admissao: '2024-03-01', saida: '2026-12-10' });
+  assert.equal(Math.round((sem.liquido - r.liquido) * 100) / 100, 1500);
 });
