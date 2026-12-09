@@ -253,7 +253,7 @@ export function rescisao({ salario, admissao, saida, tipo = 'semJusta', aviso = 
 }
 
 // ---------- Seguro-desemprego ----------
-export const SEGURO = { minimo: 1621.0, teto: 2518.65, f1: 2222.17, f2: 3703.99, base2: 1777.74 };
+export const SEGURO = { minimo: TABELAS.salarioMinimo, teto: 2518.65, f1: 2222.17, f2: 3703.99, base2: 1777.74 };
 
 export function seguroDesemprego({ salarios, solicitacao = 1, mesesTrabalhados, s = SEGURO }) {
   const validos = salarios.filter((v) => v > 0);
@@ -638,9 +638,9 @@ export function solarFioB({ consumo, tarifa, fioB = P.fioB, ligacao = P.ligacao,
 // Lei 8.213/1991, art. 29 §§ 2º, 7º, 8º e 9º; Lei 9.876/1999 (fórmula do fator previdenciário).
 // Convenção (ESPEC §5.2): tudo em MESES COMPLETOS (a lei apura em dias); a exigência de cada regra é a do ano civil da data.
 export const APOSENTADORIA = {
-  ano: 2026,
-  salarioMinimo: 1621.0, // Decreto 12.797, de 23/12/2025 (piso do benefício: CF art. 201 § 2º)
-  teto: 8475.55, // Portaria Interministerial MPS/MF nº 13, de 09/01/2026 (DOU 12/01/2026)
+  ano: TABELAS.ano,
+  salarioMinimo: TABELAS.salarioMinimo, // Decreto 12.797, de 23/12/2025 (piso do benefício: CF art. 201 § 2º)
+  teto: TABELAS.inss.at(-1).ate, // Portaria Interministerial MPS/MF nº 13, de 09/01/2026 (DOU 12/01/2026)
   reforma: '2019-11-13', // EC 103/2019 publicada e em vigor em 13/11/2019
   aliquotaFator: 0.31, // Lei 9.876/1999, anexo; Decreto 3.048, art. 188-E § 2º
   bonusMulherFator: 5, // anos somados ao TC da mulher no fator (Lei 8.213, art. 29 § 9º, I)

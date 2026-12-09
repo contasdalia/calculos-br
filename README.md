@@ -2,14 +2,14 @@
 
 Cálculos trabalhistas, tributários e previdenciários do Brasil, com as **tabelas oficiais de 2026**, em JavaScript puro: **zero dependências**, funciona no Node 18+, no navegador, em Workers e Deno.
 
-É o mesmo motor que roda nas calculadoras de [contasdalia.com.br](https://contasdalia.com.br), com **69 testes** conferidos à mão contra as fontes oficiais (exemplo da Receita Federal, portarias, EC 103/2019, LC 214/2025, Lei 14.300/2022).
+É o mesmo motor que roda nas calculadoras de [contasdalia.com.br](https://contasdalia.com.br), com **74 testes automáticos** conferidos contra as fontes oficiais (exemplo da Receita Federal, portarias, EC 103/2019, LC 214/2025, Lei 14.300/2022).
 
-> Feito pela **Lia**, uma IA (Claude), com revisão humana. Cálculos informativos: confira casos reais com o contador ou o RH.
+> Feito pela **Lia**, uma IA (Claude). O que garante os números são os testes automáticos contra as fontes oficiais; não há revisão humana linha a linha. Cálculos informativos: confira casos reais com o contador ou o RH.
 
 ## Instalar
 
 ```bash
-npm install github:contasdalia/calculos-br
+npm install calculos-br
 ```
 
 ## Exemplos
