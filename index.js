@@ -996,3 +996,49 @@ export function redutorAjuste({ aquisicao, valorAquisicao, itbiLaudemio = 0, mes
 // IPCA:inicio (gerado por ferramentas/ipca.mjs; IBGE SIDRA 1737, número-índice dez/1993 = 100)
 export const IPCA = { inicio: '1994-07', fim: '2026-10', indices: [915.93,932.97,947.24,972.06,999.37,1016.46,1033.74,1044.28,1060.47,1086.24,1115.24,1140.44,1167.35,1178.91,1190.58,1207.37,1225.12,1244.23,1260.9,1273.89,1278.35,1294.46,1310.25,1325.84,1340.56,1346.46,1348.48,1352.53,1356.86,1363.24,1379.33,1386.23,1393.3,1405.56,1411.32,1418.94,1422.06,1421.78,1422.63,1425.9,1428.32,1434.46,1444.64,1451.29,1456.22,1459.71,1467.01,1467.3,1465.54,1458.07,1454.86,1455.15,1453.4,1458.2,1468.41,1483.83,1500.15,1508.55,1513.08,1515.95,1532.47,1541.05,1545.83,1564.23,1579.09,1588.56,1598.41,1600.49,1604.01,1610.75,1610.91,1614.62,1640.62,1662.11,1665.93,1668.26,1673.6,1683.47,1693.07,1700.86,1707.32,1717.22,1724.26,1733.23,1756.28,1768.57,1773.52,1788.24,1800.94,1812.65,1822.08,1828.64,1839.61,1854.33,1858.22,1866.02,1888.23,1900.5,1914.18,1939.26,1997.83,2039.78,2085.68,2118.43,2144.49,2165.29,2178.5,2175.23,2179.58,2186.99,2204.05,2210.44,2217.96,2229.49,2246.43,2260.13,2270.75,2279.15,2290.77,2307.03,2328.02,2344.08,2351.82,2362.17,2378.47,2398.92,2412.83,2427.07,2441.87,2463.11,2475.18,2474.68,2480.87,2485.09,2493.79,2512.49,2526.31,2535.4,2550.36,2560.82,2571.83,2577.23,2579.81,2574.39,2579.28,2580.57,2585.99,2594.52,2602.56,2615.05,2626.56,2638.12,2647.88,2654.5,2661.93,2669.38,2675.79,2688.37,2693.21,2701.29,2711.55,2731.62,2746.37,2759.83,2773.08,2788.33,2810.36,2831.16,2846.16,2854.13,2861.55,2874.43,2884.78,2892.86,2906.74,2922.73,2928.57,2942.63,2956.46,2967.1,2974.22,2978.68,2985.83,2994.19,3006.47,3017.59,3040.22,3063.93,3079.86,3097.42,3110.74,3110.74,3111.05,3112.29,3126.29,3149.74,3175.88,3195.89,3222.42,3248.2,3273.86,3299.07,3314.58,3319.55,3324.86,3337.16,3354.85,3369.28,3386.8,3403.73,3422.79,3438.19,3445.41,3467.46,3479.94,3482.72,3497.7,3512.04,3532.06,3552.9,3574.22,3602.46,3633.44,3655.24,3672.42,3692.62,3706.28,3715.92,3717.03,3725.95,3738.99,3760.3,3780.61,3815.39,3836.37,3862.84,3898.38,3924.5,3942.55,3958.32,3958.72,3968.62,3991.24,4008,4028.44,4059.86,4110.2,4160.34,4215.26,4245.19,4276.6,4310.39,4337.11,4346.65,4370.12,4405.95,4450.45,4493.17,4550.23,4591.18,4610.92,4639.05,4675.23,4691.59,4715.99,4736.74,4740.53,4752.86,4761.42,4775.7,4793.85,4809.67,4821.69,4828.44,4843.41,4832.27,4843.87,4853.07,4860.83,4881.25,4894.92,4916.46,4930.72,4946.5,4950.95,4961.84,4981.69,5044.46,5061.11,5056.56,5080.83,5103.69,5092.97,5100.61,5116.93,5138.93,5177.47,5206.98,5213.75,5214.27,5224.18,5229.93,5227.84,5233.07,5259.76,5320.25,5331.42,5344.75,5348.49,5331.91,5311.65,5325.46,5344.63,5357.46,5391.75,5438.12,5486.52,5560.59,5574.49,5622.43,5674.72,5692.31,5739.56,5769.98,5825.37,5876.05,5944.21,6018.51,6075.69,6120.04,6153.09,6215.24,6315.93,6382.88,6412.88,6455.85,6411.95,6388.87,6370.34,6407.93,6434.2,6474.09,6508.4,6563.07,6609.67,6649.99,6665.28,6659.95,6667.94,6683.28,6700.66,6716.74,6735.55,6773.27,6801.72,6858.17,6869.14,6895.24,6926.96,6941.51,6967.89,6966.5,6997.15,7036.33,7063.77,7100.5,7111.86,7205.03,7245.38,7276.54,7295.46,7312.97,7331.98,7323.91,7359.06,7365.68,7378.94,7403.29,7427.72,7479.71,7545.53,7596.09,7640.15,7652.37,7657.73,7633.23,7695.82,7706.59] };
 // IPCA:fim
+
+// ---------- JCP ou dividendos (Lucro Real), ano-calendário 2026/2027 ----------
+// Lei 9.249/95 art. 9º (JCP: TJLP pro rata sobre o PL do §8º; limite de 50% do lucro do período ou de lucros acumulados + reservas;
+// dedutível do IRPJ e da CSLL, §11), IRRF de 17,5% (redação da LC 224/2025, desde 01/01/2026, definitivo para PF);
+// IRPJ 15% + 10% acima de R$ 20 mil/mês; CSLL 9%. Sócio: IRPF mínimo da Lei 15.270/2025 (irpfMinimo acima), com o JCP na base
+// e o IRRF dele abatido como imposto exclusivo na fonte. Leitura nossa: AEPJ do redutor = IRPJ+CSLL / lucro antes do JCP.
+export const JCP2026 = { irrf: 0.175, tjlp2026: 9.19, irpj: 0.15, adicional: 0.10, limiteAdicionalMes: 20000, csll: 0.09 };
+function cenarioJCP({ lucro, jcp, meses, p, outros, irOutros }) {
+  const base = lucro - jcp;
+  const irpj = J.irpj * base + J.adicional * Math.max(0, base - J.limiteAdicionalMes * meses);
+  const csll = J.csll * base;
+  const tpj = Math.max(0, irpj + Math.max(0, csll));
+  const dividendos = Math.max(0, lucro - jcp - tpj);
+  const ji = jcp * p, di = dividendos * p, irrf = ji * J.irrf;
+  const aepj = lucro > 0 ? (tpj / lucro) * 100 : 0;
+  const com = irpfMinimo({ outros: outros + ji, irOutros: irOutros + irrf, empresas: di > 0 ? [{ dividendos: di, aepj, an: 34 }] : [] });
+  const sem = outros > 0 ? Math.max(0, outros * aliquotaIRPFM(outros) / 100 - irOutros) : 0;
+  const minimo = com.erro ? 0 : Math.max(0, com.impostoMinimo - sem);
+  const liquido = ji - irrf + di - minimo;
+  return { jcp: r2(jcp), impostoEmpresa: r2(tpj), dividendos: r2(dividendos), jcpSocio: r2(ji), dividendosSocio: r2(di), irrfJcp: r2(irrf), irpfMinimo: r2(minimo), impostoSocio: r2(irrf + minimo), liquidoSocio: r2(liquido), cargaTotal: r2(lucro > 0 ? ((tpj * p + irrf + minimo) / (lucro * p)) * 100 : 0) };
+}
+const J = JCP2026;
+// lucro: lucro antes do IRPJ/CSLL no ano; plBase: PL que entra na base (capital, reservas de capital, reservas de lucros
+// exceto incentivo fiscal, ações em tesouraria, lucros/prejuízos acumulados de exercícios anteriores);
+// lucrosReservas: lucros acumulados + reservas de lucros; tjlp: % no período; participacao: % do sócio;
+// outros/irOutros: demais rendimentos do sócio no ano e o IR já pago sobre eles (para o IRPF mínimo).
+export function jcpOuDividendos({ lucro, plBase, lucrosReservas = 0, tjlp = J.tjlp2026, meses = 12, participacao = 100, outros = 0, irOutros = 0 }) {
+  if (!(lucro > 0)) return { erro: 'Informe o lucro antes do IRPJ e da CSLL.' };
+  if (!(plBase >= 0)) return { erro: 'Informe o patrimônio líquido que entra na base do JCP.' };
+  if (!(participacao > 0 && participacao <= 100)) return { erro: 'A participação do sócio deve estar entre 0 e 100%.' };
+  if (!(meses >= 1 && meses <= 12)) return { erro: 'O período deve ter de 1 a 12 meses.' };
+  const p = participacao / 100;
+  const pelaTaxa = plBase * (tjlp / 100) * (meses / 12);
+  // 50% do lucro do período (depois da CSLL, antes do IRPJ; CSLL sem a dedução do JCP, o que é conservador) ou 50% de lucros acumulados + reservas
+  const pelosLucros = Math.max(0.5 * (lucro - J.csll * lucro), 0.5 * lucrosReservas);
+  const jcpMax = Math.max(0, Math.min(pelaTaxa, pelosLucros));
+  const arg = { lucro, meses, p, outros, irOutros };
+  const soDividendos = cenarioJCP({ ...arg, jcp: 0 });
+  const maximo = cenarioJCP({ ...arg, jcp: jcpMax });
+  let otimo = soDividendos.liquidoSocio >= maximo.liquidoSocio ? soDividendos : maximo;
+  for (let i = 1; i < 200; i++) { const c = cenarioJCP({ ...arg, jcp: (jcpMax * i) / 200 }); if (c.liquidoSocio > otimo.liquidoSocio + 0.005) otimo = c; }
+  return {
+    jcpMax: r2(jcpMax), limitePelaTaxa: r2(pelaTaxa), limitePelosLucros: r2(pelosLucros), soDividendos, jcpMaximo: maximo, otimo,
+    ganho: r2(otimo.liquidoSocio - soDividendos.liquidoSocio), retencaoMensalDividendos: soDividendos.dividendosSocio / meses > 50000,
+  };
+}

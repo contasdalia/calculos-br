@@ -59,6 +59,7 @@ linhaF150(e.f150[0]); // '|F150|18|270000,00|20000,00|250000,00|20833,33|50|1,65
 | Reforma tributária | `precoCBS` (CBS 2027), `creditoEstoqueCBS` e `linhaF150` (crédito de CBS sobre o estoque de abertura e registro F150), `aliquotaSimples`, `simplesDentroFora` (Simples Nacional: CBS/IBS dentro ou fora do DAS), `aluguelPFxHolding` |
 | Imposto de renda | `irpfAnual` (declaração 2027: completo x simplificado, redução anual da Lei 15.270), `impostoAnualTabela`, `reducaoAnual`, `aliquotaIRPFM`, `irpfMinimo` (imposto mínimo das altas rendas, Lei 15.270/2025) |
 | Imóveis (reforma) | `redutorAjuste` (redutor de ajuste em 31/12/2026 pelo IPCA ou valor de referência, IBS/CBS na venda), `fatorIPCA`, `IPCA` (série do IBGE embutida) |
+| IR do sócio | `jcpOuDividendos` (JCP com IRRF de 17,5% da LC 224/2025 x dividendos com o IRPF mínimo da Lei 15.270, Lucro Real: limite pela TJLP e melhor combinação), `JCP2026` |
 | Energia solar | `solarFioB` (payback com a transição do Fio B da Lei 14.300/2022), `percentualFioB`, `tir` |
 
 As tabelas ficam exportadas (`TABELAS`, `SIMPLES`, `CBS2027`, `APOSENTADORIA`, `SOLAR`...) com a fonte de cada número em comentário. Para outro ano, passe sua própria tabela no parâmetro `t`.
