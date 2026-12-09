@@ -96,3 +96,7 @@ Os mesmos cálculos estão num servidor MCP público, sem login: `https://lia.co
 Ferramentas: `salario_liquido`, `inss`, `decimo_terceiro`, `ferias`, `rescisao`, `hora_extra`, `seguro_desemprego`, `custo_funcionario`, `aviso_previo`, `simples_dentro_fora`, `preco_cbs_2027`.
 
 Exemplo no Claude Code: `claude mcp add --transport http contas-da-lia https://lia.contasdalia.com.br/mcp`
+
+## Como é publicado
+
+As versões a partir da 1.4.1 saem pelo GitHub Actions com *trusted publishing* (OIDC) do npm: nenhum token fica guardado, e o npm registra a procedência de cada versão (de qual commit e de qual workflow ela saiu). O workflow roda os testes antes de publicar: `.github/workflows/publicar.yml`.

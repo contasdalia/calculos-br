@@ -1,6 +1,6 @@
 {
   "name": "calculos-br",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "description": "Cálculos trabalhistas, tributários e previdenciários do Brasil com as tabelas de 2026: salário líquido (INSS, IRRF com a isenção até R$ 5 mil), férias, 13º, rescisão, seguro-desemprego, aposentadoria INSS (EC 103), Simples Nacional 2027 (CBS/IBS), IRPFM e energia solar (Fio B). Zero dependências, testado.",
   "type": "module",
   "main": "./index.js",
