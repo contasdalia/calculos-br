@@ -290,6 +290,45 @@ export function periculosidade({ salario }) {
   return { valor: r2(salario * 0.3) };
 }
 
+// ---------- Custo do funcionário CLT para a empresa ----------
+// Encargos mensais com provisões de 13º e férias + 1/3 (1/12 e 1/9 do salário por mês).
+// INSS patronal (Lei 8.212/91, art. 22): 20% + RAT (1%, 2% ou 3%) + terceiros (Sistema S, salário-educação, INCRA).
+// Simples Nacional: a CPP já está no DAS, exceto no Anexo IV (LC 123/2006, art. 18, §5º-C), que paga 20% + RAT, sem terceiros.
+export const CUSTO_REGIMES = {
+  simples: { nome: 'Simples Nacional (Anexos I, II, III e V)', patronal: false, terceiros: false },
+  simplesIV: { nome: 'Simples Nacional, Anexo IV (construção, vigilância, limpeza, advocacia)', patronal: true, terceiros: false },
+  normal: { nome: 'Lucro Presumido ou Real', patronal: true, terceiros: true },
+};
+export function custoFuncionario({ salario, regime = 'simples', rat = 2, terceiros = 5.8, valeTransporte = 0, beneficios = 0 }) {
+  const R = CUSTO_REGIMES[regime];
+  if (!R) throw new Error('regime inválido');
+  const prov13 = r2(salario / 12);
+  const provFerias = r2(salario / 12 + salario / 36); // 1/12 de férias + 1/3 sobre ela
+  const base = salario + prov13 + provFerias; // base do FGTS e do INSS patronal
+  const fgts = r2(0.08 * base);
+  const inssPatronal = R.patronal ? r2(0.2 * base) : 0;
+  const ratValor = R.patronal ? r2((rat / 100) * base) : 0;
+  const terceirosValor = R.terceiros ? r2((terceiros / 100) * base) : 0;
+  const vt = r2(Math.max(0, valeTransporte - 0.06 * salario)); // empresa paga o que passa de 6% do salário (Lei 7.418/85)
+  const itens = [
+    ['Salário', r2(salario)],
+    ['13º (1/12 por mês)', prov13],
+    ['Férias + 1/3 (provisão mensal)', provFerias],
+    ['FGTS (8%)', fgts],
+    ['INSS patronal (20%)', inssPatronal],
+    [`RAT (${String(rat).replace('.', ',')}%)`, ratValor],
+    [`Terceiros (${String(terceiros).replace('.', ',')}%)`, terceirosValor],
+    ['Vale-transporte (parte da empresa)', vt],
+    ['Outros benefícios', r2(beneficios)],
+  ].filter(([, v]) => v > 0).map(([rotulo, valor]) => ({ rotulo, valor }));
+  const mensal = r2(itens.reduce((t, i) => t + i.valor, 0));
+  return {
+    regime: R.nome, itens, mensal, anual: r2(mensal * 12),
+    encargos: r2(mensal - salario), multiplicador: salario > 0 ? Math.round((mensal / salario) * 100) / 100 : 0,
+    reservaMultaFGTS: r2(0.4 * fgts), // se demitir sem justa causa: 40% sobre o FGTS depositado (informativo)
+  };
+}
+
 export const SALARIO_FAMILIA = { cota: 67.54, limite: 1980.38 };
 export function salarioFamilia({ remuneracao, filhos }) {
   const tem = remuneracao > 0 && remuneracao <= SALARIO_FAMILIA.limite;

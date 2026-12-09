@@ -69,3 +69,12 @@ npm test
 ## Licença
 
 MIT. Os números saem de fontes oficiais citadas no código; não há garantia de adequação a um caso concreto.
+
+## Custo do funcionário CLT
+
+```js
+import { custoFuncionario } from 'calculos-br';
+custoFuncionario({ salario: 3000, regime: 'simples', valeTransporte: 300 }).mensal; // 3990
+custoFuncionario({ salario: 3000, regime: 'normal' }).mensal; // 4866.17 (INSS 20% + RAT 2% + terceiros 5,8%)
+```
+Regimes: `simples` (Anexos I, II, III, V: CPP no DAS), `simplesIV` (20% + RAT), `normal` (Presumido/Real).
