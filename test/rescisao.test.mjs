@@ -53,7 +53,8 @@ test('pedido de demissão sem cumprir aviso desconta um salário', () => {
 
 test('acordo: metade do aviso e multa de 20%', () => {
   const r = rescisao({ salario: 3000, admissao: '2023-03-10', saida: '2026-12-08', tipo: 'acordo', saldoFGTS: 10000 });
-  assert.equal(r.diasAviso, 20); // 39 / 2 arredondado
+  assert.equal(r.diasAviso, 19.5); // metade exata de 39 dias (art. 484-A, I, a)
+  assert.ok(r.itens.some((i) => i.rotulo === 'Aviso prévio indenizado (19,5 dias)' && i.valor === 1950));
   const base = 10000 + r.fgts.depositoRescisorio;
   assert.equal(r.fgts.multa, Math.round(base * 0.2 * 100) / 100);
 });

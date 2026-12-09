@@ -186,10 +186,11 @@ export function rescisao({ salario, admissao, saida, tipo = 'semJusta', aviso = 
   // Aviso prévio indenizado pago pela empresa (projeta o contrato)
   let diasAviso = 0, valorAviso = 0, projecao = fim;
   if (T.avisoEmpresa > 0 && aviso === 'indenizado') {
-    diasAviso = Math.round(diasAvisoPrevio(anos) * T.avisoEmpresa);
+    // No acordo (art. 484-A, I, "a"), o aviso indenizado é pago pela metade: 39 dias viram 19,5 dias de valor.
+    diasAviso = diasAvisoPrevio(anos) * T.avisoEmpresa;
     valorAviso = r2(diaria * diasAviso);
-    projecao = addDias(fim, diasAviso);
-    add(`Aviso prévio indenizado (${diasAviso} dias)`, valorAviso, { isento: true });
+    projecao = addDias(fim, Math.ceil(diasAviso));
+    add(`Aviso prévio indenizado (${String(diasAviso).replace('.', ',')} dias)`, valorAviso, { isento: true });
   }
 
   // 13º proporcional (anos anteriores considerados quitados)
