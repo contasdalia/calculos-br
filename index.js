@@ -968,8 +968,10 @@ export function redutorAjuste({ aquisicao, valorAquisicao, itbiLaudemio = 0, mes
   if (aquisicao < '1994-08') return { erro: 'Compras anteriores a agosto de 1994 (antes do Real) não estão na série usada aqui.' };
   if (!(valorAquisicao > 0)) return { erro: 'Informe o valor pago no imóvel.' };
   const fim = IPCA.fim < '2026-12' ? IPCA.fim : '2026-12';
-  const fator = fatorIPCA(aquisicao, fim);
-  const fatorItbi = fatorIPCA(mesItbi && /^\d{4}-\d{2}$/.test(mesItbi) ? mesItbi : aquisicao, fim);
+  // Mês sem índice publicado ainda (ex.: compra em dez/2026 antes da divulgação do IPCA de nov): fator 1 provisório.
+  const fatorAte = (m) => (mesAnterior(m) > fim ? 1 : fatorIPCA(m, fim));
+  const fator = fatorAte(aquisicao);
+  const fatorItbi = fatorAte(mesItbi && /^\d{4}-\d{2}$/.test(mesItbi) && mesItbi <= '2026-12' ? mesItbi : aquisicao);
   const itbi = itbiLaudemio * fatorItbi;
   const corrigido = valorAquisicao * fator;
   const opcaoA = corrigido + itbi;

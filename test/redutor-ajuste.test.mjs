@@ -50,3 +50,9 @@ test('entradas inválidas', () => {
   assert.ok(redutorAjuste({ aquisicao: '2020-01', valorAquisicao: 0 }).erro);
   assert.ok(redutorAjuste({ aquisicao: '', valorAquisicao: 1 }).erro);
 });
+
+test('compra num mês sem IPCA publicado ainda: fator 1 provisório, sem NaN', () => {
+  const r = redutorAjuste({ aquisicao: '2026-12', valorAquisicao: 200000, itbiLaudemio: 6000, venda: 250000 });
+  assert.ok(Number.isFinite(r.redutor));
+  if (IPCA.fim < '2026-11') { assert.equal(r.fator, 1); assert.equal(r.redutor, 206000); }
+});
