@@ -884,3 +884,64 @@ export function linhaF150(l) {
   const v = (x, casas = 2) => Number(x).toFixed(casas).replace('.', ',');
   return `|F150|18|${v(l.VL_TOT_EST)}|${v(l.EST_IMP)}|${v(l.VL_BC_EST)}|${v(l.VL_BC_MEN_EST)}|${l.CST_PIS}|${v(l.ALIQ_PIS, 4)}|${v(l.VL_CRED_PIS)}|${l.CST_COFINS}|${v(l.ALIQ_COFINS, 4)}|${v(l.VL_CRED_COFINS)}|${l.DESC_EST}||`;
 }
+
+// ---------- Declaração de ajuste anual IRPF 2027 (ano-calendário 2026) ----------
+// Tabela anual, limites e redução anual (art. 11-A da Lei 9.250, incluído pela Lei 15.270/2025),
+// conferidos na página da Receita "Tabelas 2026" (meu-imposto-de-renda/tabelas/2026).
+export const IRPF2027 = {
+  tabela: [
+    { ate: 29145.6, aliquota: 0, deduzir: 0 },
+    { ate: 33919.8, aliquota: 0.075, deduzir: 2185.92 },
+    { ate: 45012.6, aliquota: 0.15, deduzir: 4729.91 },
+    { ate: 55976.16, aliquota: 0.225, deduzir: 8105.85 },
+    { ate: Infinity, aliquota: 0.275, deduzir: 10904.66 },
+  ],
+  dependente: 2275.08,
+  educacaoPorPessoa: 3561.5,
+  simplificado: { percentual: 0.2, limite: 17640 },
+  pgblLimite: 0.12,
+  reducao: { isencaoAte: 60000, maximo: 2694.15, faixaAte: 88200, a: 8429.73, b: 0.095575 },
+};
+
+export function impostoAnualTabela(base, t = IRPF2027) {
+  if (base <= 0) return 0;
+  const f = t.tabela.find((x) => base <= x.ate);
+  return Math.max(0, base * f.aliquota - f.deduzir);
+}
+
+export function reducaoAnual(rendimentos, imposto, t = IRPF2027) {
+  const { isencaoAte, maximo, faixaAte, a, b } = t.reducao;
+  if (rendimentos <= isencaoAte) return Math.min(imposto, maximo);
+  if (rendimentos <= faixaAte) return Math.min(imposto, Math.max(0, a - b * rendimentos));
+  return 0;
+}
+
+/**
+ * Ajuste anual (modelo completo × simplificado), já com a redução da Lei 15.270.
+ * rendimentos: tributáveis sujeitos ao ajuste (sem 13º, que é exclusivo na fonte)
+ * previdencia: INSS/previdência oficial pagos; pgbl: contribuições a PGBL/Funpresp (limite de 12%)
+ * educacao: total gasto com instrução (limite por pessoa); saude: despesas médicas (sem limite)
+ */
+export function irpfAnual({ rendimentos, previdencia = 0, dependentes = 0, educacao = 0, saude = 0, pensao = 0, pgbl = 0, irRetido = 0, t = IRPF2027 }) {
+  if (!(rendimentos >= 0)) return { erro: 'Informe os rendimentos tributáveis do ano.' };
+  const educ = Math.min(educacao, t.educacaoPorPessoa * (1 + dependentes));
+  const prev = previdencia + Math.min(pgbl, rendimentos * t.pgblLimite);
+  const deducoes = prev + dependentes * t.dependente + educ + saude + pensao;
+  const calc = (deducao) => {
+    const base = Math.max(0, rendimentos - deducao);
+    const tabela = impostoAnualTabela(base, t);
+    const reducao = reducaoAnual(rendimentos, tabela, t);
+    return { deducao: r2(deducao), base: r2(base), impostoTabela: r2(tabela), reducao: r2(reducao), imposto: r2(Math.max(0, tabela - reducao)) };
+  };
+  const completo = calc(deducoes);
+  const simplificado = calc(Math.min(rendimentos * t.simplificado.percentual, t.simplificado.limite));
+  const melhor = simplificado.imposto < completo.imposto ? 'simplificado' : 'completo';
+  const escolhido = melhor === 'simplificado' ? simplificado : completo;
+  return {
+    completo, simplificado, melhor,
+    imposto: escolhido.imposto,
+    irRetido: r2(irRetido),
+    saldo: r2(escolhido.imposto - irRetido), // > 0 a pagar; < 0 a restituir
+    aliquotaEfetiva: rendimentos > 0 ? r2((escolhido.imposto / rendimentos) * 100) : 0,
+  };
+}
