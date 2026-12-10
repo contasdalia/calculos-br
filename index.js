@@ -424,6 +424,79 @@ export function simplesDentroFora({ anexo = 'III', rbt12, receita, percentualEmp
   };
 }
 
+// ---------- Simples Nacional 2026: alíquota efetiva e valor do DAS ----------
+// LC 123/2006, Anexos I a V na redação da LC 155/2016 (conferidos no Planalto em 10/12/2026). As faixas 1 a 5
+// são as mesmas de SIMPLES; a 6ª faixa vigente até 2026 tem nominal 0,1 ponto acima da tabela de 2027 usada em SIMPLES.
+// Alíquota efetiva: (RBT12 × nominal − PD) / RBT12 (art. 18, § 1º-A). Fator R: folha12 / RBT12 ≥ 28% leva as
+// atividades do § 5º-I do Anexo V para o Anexo III (§§ 5º-J, 5º-M e 24). Início de atividade: Res. CGSN 140, art. 22
+// (1º mês: receita do mês × 12; até o 12º mês: média dos meses anteriores × 12), regra válida até 2026.
+const SN_FAIXA6_2026 = { I: 19, II: 30, III: 33, IV: 33, V: 30.5 };
+export const SIMPLES_2026 = Object.fromEntries(Object.entries(SIMPLES).map(([k, a]) => [k, { nominal: [...a.nominal.slice(0, 5), SN_FAIXA6_2026[k]], deducao: [...a.deducao] }]));
+export const SIMPLES_LIMITES = { faixas: LIMITES_SN, sublimite: 3600000, limite: 4800000, fatorR: 0.28 };
+export const SIMPLES_ATIVIDADES = {
+  I: 'Comércio (revenda de mercadorias)',
+  II: 'Indústria (fabricação)',
+  III: 'Serviços em geral, locação de bens móveis e atividades do Anexo V com Fator R de 28% ou mais',
+  IV: 'Construção civil, vigilância, limpeza e conservação, advocacia',
+  V: 'Serviços intelectuais e técnicos (engenharia, TI, publicidade, auditoria, medicina etc.) com Fator R abaixo de 28%',
+};
+
+// anexo: 'I'..'V'; rbt12: receita bruta dos 12 meses anteriores (ou, com mesesAtividade < 12, a soma dos meses
+// anteriores de atividade); receitaMes: receita do mês de apuração; fatorR: true se a atividade é sujeita ao Fator R
+// (o anexo passa a ser decidido pela folha: III ou V); folha12: folha dos 12 meses anteriores com encargos e pró-labore;
+// mesesAtividade: meses de atividade antes do mês de apuração (0 = primeiro mês), só para empresas com menos de 12 meses.
+export function dasSimples({ anexo, rbt12, receitaMes, fatorR = false, folha12, mesesAtividade } = {}) {
+  anexo = String(anexo ?? '').trim().toUpperCase();
+  if (!SIMPLES_2026[anexo]) return { erro: 'Anexo inválido: use I, II, III, IV ou V.' };
+  if (!(receitaMes >= 0) || !Number.isFinite(receitaMes)) return { erro: 'Informe a receita do mês (zero ou mais).' };
+  const avisos = [];
+  const inicio = mesesAtividade !== undefined && mesesAtividade !== null && mesesAtividade !== '';
+  let base = rbt12;
+  if (inicio) {
+    if (!Number.isInteger(mesesAtividade) || mesesAtividade < 0) return { erro: 'Meses de atividade antes do mês de apuração: número inteiro, 0 no primeiro mês.' };
+    if (mesesAtividade >= 12) { /* regra geral */ } else if (mesesAtividade === 0) {
+      if (!(receitaMes > 0)) return { erro: 'No primeiro mês de atividade, informe a receita do mês: o RBT12 proporcional é essa receita × 12.' };
+      base = receitaMes * 12;
+      avisos.push('Primeiro mês de atividade: RBT12 proporcional = receita do mês × 12 (Res. CGSN 140, art. 22).');
+    } else {
+      if (!(rbt12 >= 0)) return { erro: 'Informe a soma das receitas dos meses de atividade anteriores.' };
+      base = (rbt12 / mesesAtividade) * 12;
+      avisos.push(`Início de atividade: RBT12 proporcional = média dos ${mesesAtividade} meses anteriores × 12 (Res. CGSN 140, art. 22).`);
+    }
+  }
+  if (!(base >= 0) || !Number.isFinite(base)) return { erro: 'Informe a receita bruta dos últimos 12 meses (RBT12), zero ou mais.' };
+  if (base > SIMPLES_LIMITES.limite) return { erro: 'RBT12 acima de R$ 4,8 milhões: a empresa passa do limite do Simples Nacional (LC 123, art. 3º, II).' };
+
+  let anexoAplicado = anexo, r = null;
+  if (folha12 !== undefined && folha12 !== null && folha12 !== '') {
+    if (!(folha12 >= 0) || !Number.isFinite(folha12)) return { erro: 'Folha dos últimos 12 meses inválida.' };
+    // No início de atividade folha e receita são proporcionalizadas pelo mesmo número de meses: a razão não muda.
+    r = inicio && mesesAtividade === 0 ? folha12 / receitaMes : folha12 / (inicio && mesesAtividade < 12 ? rbt12 : base);
+    if (!Number.isFinite(r)) r = null;
+  }
+  if (fatorR) {
+    if (anexo !== 'III' && anexo !== 'V') return { erro: 'O Fator R só decide entre os Anexos III e V.' };
+    if (r === null) return { erro: 'Atividade sujeita ao Fator R: informe a folha dos últimos 12 meses (folha12).' };
+    anexoAplicado = r >= SIMPLES_LIMITES.fatorR - 1e-12 ? 'III' : 'V'; // tolerância de arredondamento binário
+  } else if (r !== null && anexo === 'V' && r >= SIMPLES_LIMITES.fatorR - 1e-12) {
+    avisos.push('A folha passa de 28% da receita: se a atividade for sujeita ao Fator R, ela vai para o Anexo III (informe fatorR).');
+  }
+
+  const t = SIMPLES_2026[anexoAplicado];
+  const f = LIMITES_SN.findIndex((l) => base <= l);
+  const nominal = t.nominal[f], pd = t.deducao[f];
+  const ae = f === 0 ? nominal / 100 : (base * nominal / 100 - pd) / base; // na 1ª faixa a efetiva é a nominal (PD = 0)
+  const acimaSublimite = base > SIMPLES_LIMITES.sublimite;
+  if (acimaSublimite) avisos.push('RBT12 acima de R$ 3,6 milhões: o ICMS ou o ISS sai do DAS e é pago por fora, direto ao estado ou ao município (LC 123, art. 13-A). A alíquota acima é a total da tabela; o DAS fica menor e não é calculado aqui.');
+  return {
+    anexoInformado: anexo, anexo: anexoAplicado, faixa: f + 1, rbt12: r2(base), proporcional: inicio && mesesAtividade < 12,
+    aliquotaNominal: nominal, parcelaDeduzir: pd, aliquotaEfetiva: Math.round(ae * 1e8) / 1e6,
+    das: acimaSublimite ? null : r2(receitaMes * ae),
+    fatorR: r === null ? null : Math.floor(r * 1e6 + 1e-6) / 1e4, // em %, truncado: 27,99999% não aparece como 28%
+    acimaSublimite, avisos,
+  };
+}
+
 // ---------- IRPF mínimo (altas rendas), declaração 2027 / ano-calendário 2026 ----------
 // Lei 9.250 arts. 16-A e 16-B (Lei 15.270/2025) e minuta de IN da RFB (consulta pública até 09/12/2026).
 // TM = BC × AM − IR sobre rendimentos da base; AEPF = (TM com dividendos − TM sem dividendos) / dividendos;
