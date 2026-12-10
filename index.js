@@ -497,6 +497,97 @@ export function dasSimples({ anexo, rbt12, receitaMes, fatorR = false, folha12, 
   };
 }
 
+// ---------- MEI 2026: DAS-MEI, limite de faturamento e excesso ----------
+// LC 123/2006, art. 18-A (§§ 1º, 2º, 3º V, 7º III e IV, 10) e art. 18-F (transportador autônomo de cargas), conferidos
+// no Planalto em 10/12/2026. INSS: 5% do salário mínimo (12% para o caminhoneiro); ICMS R$ 1 e ISS R$ 5 (Receita
+// Federal, notícia de 02/01/2026: R$ 81,05 de INSS com o mínimo de R$ 1.621). Excesso de até 20%: continua MEI até
+// 31/12, desenquadra em 1º de janeiro seguinte e paga o "DAS de excesso" sobre a parte que passou do limite, junto
+// com o DAS de janeiro do ano seguinte (art. 18-A, § 10; Res. CGSN 140, art. 115, § 8º). Acima de 20%: desenquadramento
+// retroativo a 1º de janeiro (ou à abertura). Percentuais do DAS de excesso: Manual da DASN-SIMEI, item 4.7.1 — só a
+// CPP e o ICMS/ISS da faixa, porque o MEI é isento de IRPJ, CSLL, PIS, Cofins e IPI (art. 18-A, § 3º, VI):
+//   ICMS: 1ª faixa do Anexo I = 4% × (41,5% CPP + 34% ICMS) = 1,66 + 1,36 = 3,02%
+//   ISS:  1ª faixa do Anexo III = 6% × (43,4% CPP + 33,5% ISS) = 2,60 + 2,01 = 4,61% (o manual arredonda 2,604 para 2,60)
+//   Caminhoneiro: 2ª faixa do Anexo III para a CPP (11,2% × 43,4% = 4,8608%) + ICMS da 2ª faixa do Anexo I
+//   (7,3% × 34% = 2,482%) = 7,3428%, ou ISS da 2ª faixa do Anexo III (11,2% × 32% = 3,584%) = 8,4448%.
+// Comércio e serviços juntos: metade do excesso em cada percentual (o manual faz assim).
+// LC 238/2026 (DOU de 21/10/2026): limite de R$ 110 mil em 2027 (R$ 9.166,67 por mês na abertura) e R$ 140 mil a partir
+// de 2028; 2026 continua com R$ 81 mil. LC 214/2025 (Anexo VII da LC 123): em 2027 e 2028 o DAS-MEI soma CBS R$ 0,994 e
+// IBS R$ 0,006 aos valores fixos.
+export const MEI = {
+  ano: TABELAS.ano,
+  inss: 5, inssCaminhoneiro: 12, icms: 1, iss: 5,
+  limite: 81000, limiteMes: 6750,
+  limiteCaminhoneiro: 251600, limiteMesCaminhoneiro: 20966.67,
+  tolerancia: 20,
+  excesso: { icms: 3.02, iss: 4.61, caminhoneiroIcms: 7.3428, caminhoneiroIss: 8.4448 },
+  partilha: { anexoI1: { cpp: 41.5, icms: 34 }, anexoIII1: { cpp: 43.4, iss: 33.5 }, anexoI2: { icms: 34 }, anexoIII2: { cpp: 43.4, iss: 32 } },
+};
+export const MEI_2027 = { limite: 110000, limiteMes: 9166.67, limite2028: 140000, cbs: 0.994, ibs: 0.006 };
+export const MEI_ATIVIDADES = {
+  comercio: 'Comércio',
+  industria: 'Indústria',
+  servicos: 'Serviços',
+  'comercio-servicos': 'Comércio e serviços',
+  caminhoneiro: 'MEI caminhoneiro (transportador autônomo de cargas)',
+};
+
+// atividade: comercio | industria | servicos | comercio-servicos | caminhoneiro;
+// faturamentoAno: receita bruta do ano (opcional); mesesAtividade: meses de atividade no ano, contando o mês de abertura
+// inteiro (1 a 12; padrão 12); transporteMunicipal: caminhoneiro que faz só frete dentro do município paga ISS, não ICMS.
+export function meiDas({ atividade, faturamentoAno, mesesAtividade, transporteMunicipal = false } = {}) {
+  atividade = String(atividade ?? '').trim().toLowerCase();
+  if (!MEI_ATIVIDADES[atividade]) return { erro: 'Atividade inválida: use comercio, industria, servicos, comercio-servicos ou caminhoneiro.' };
+  const vazio = (v) => v === undefined || v === null || v === '';
+  const meses = vazio(mesesAtividade) ? 12 : Number(mesesAtividade);
+  if (!Number.isInteger(meses) || meses < 1 || meses > 12) return { erro: 'Meses de atividade no ano: de 1 a 12, contando o mês de abertura inteiro.' };
+  const temFat = !vazio(faturamentoAno);
+  if (temFat && (!(Number(faturamentoAno) >= 0) || !Number.isFinite(Number(faturamentoAno)))) return { erro: 'Faturamento do ano inválido: informe zero ou mais.' };
+  const cam = atividade === 'caminhoneiro';
+  const temIcms = ['comercio', 'industria', 'comercio-servicos'].includes(atividade) || (cam && !transporteMunicipal);
+  const temIss = ['servicos', 'comercio-servicos'].includes(atividade) || (cam && transporteMunicipal);
+  const aliqInss = cam ? MEI.inssCaminhoneiro : MEI.inss;
+  const inss = r2(TABELAS.salarioMinimo * aliqInss / 100);
+  const icms = temIcms ? MEI.icms : 0, iss = temIss ? MEI.iss : 0;
+  const mensal = r2(inss + icms + iss);
+  const proporcional = meses < 12;
+  const limiteMes = cam ? MEI.limiteMesCaminhoneiro : MEI.limiteMes;
+  const limite = proporcional ? r2(limiteMes * meses) : cam ? MEI.limiteCaminhoneiro : MEI.limite;
+  const limiteTolerancia = r2(limite * (1 + MEI.tolerancia / 100));
+  const avisos = [];
+  if (proporcional) avisos.push(`Ano de abertura: limite proporcional de ${limiteMes.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} × ${meses} ${meses === 1 ? 'mês' : 'meses'} (LC 123, art. 18-A, § 2º${cam ? ', e art. 18-F, II' : ''}).`);
+  const base = {
+    atividade, ano: MEI.ano, salarioMinimo: TABELAS.salarioMinimo, aliquotaInss: aliqInss,
+    das: { inss, icms, iss, total: mensal }, meses, totalAno: r2(mensal * meses),
+    limite, limiteMes, proporcional, limiteTolerancia,
+  };
+  if (!temFat) return { ...base, faturamentoAno: null, situacao: null, excesso: 0, percentualExcesso: 0, dasExcesso: null, avisos };
+  const fat = r2(Number(faturamentoAno));
+  const excesso = r2(Math.max(0, fat - limite));
+  const percentualExcesso = limite ? r2(excesso / limite * 100) : 0;
+  if (fat <= limite) {
+    return { ...base, faturamentoAno: fat, situacao: 'dentro', excesso: 0, percentualExcesso: 0, folga: r2(limite - fat), dasExcesso: null, avisos };
+  }
+  if (fat <= limiteTolerancia) {
+    // DAS de excesso: percentual da atividade sobre a parte que passou do limite (metade em cada, se comércio e serviços).
+    const pIcms = cam ? MEI.excesso.caminhoneiroIcms : MEI.excesso.icms;
+    const pIss = cam ? MEI.excesso.caminhoneiroIss : MEI.excesso.iss;
+    const partes = temIcms && temIss ? [[excesso / 2, pIcms], [excesso - excesso / 2, pIss]] : [[excesso, temIcms ? pIcms : pIss]];
+    const valor = r2(partes.reduce((s, [v, p]) => s + v * p / 100, 0));
+    const aliquota = temIcms && temIss ? Math.round((pIcms + pIss) / 2 * 1e4) / 1e4 : partes[0][1];
+    avisos.push(`Comunique o desenquadramento no Portal do Simples Nacional até o último dia útil do mês seguinte ao do excesso; a partir de 1º/1/${MEI.ano + 1} a empresa passa ao Simples Nacional como microempresa (LC 123, art. 18-A, § 7º, ${proporcional ? 'IV' : 'III'}, a).`);
+    return {
+      ...base, faturamentoAno: fat, situacao: 'excesso-ate-20', excesso, percentualExcesso,
+      dasExcesso: { aliquota, partes: partes.map(([v, p]) => ({ base: r2(v), percentual: p, valor: r2(v * p / 100) })), valor, vencimento: `junto com o DAS de janeiro de ${MEI.ano + 1}, que vence em fevereiro de ${MEI.ano + 1}` },
+      desenquadramento: `1º/1/${MEI.ano + 1}`, avisos,
+    };
+  }
+  avisos.push(`Faturamento mais de 20% acima do limite: o desenquadramento vale desde ${proporcional ? 'a abertura' : `1º/1/${MEI.ano}`} e os tributos do período são recalculados pelas regras gerais do Simples Nacional, com juros e multa de mora (LC 123, art. 18-A, § 7º, ${proporcional ? 'IV' : 'III'}, b, e § 9º).`);
+  return {
+    ...base, faturamentoAno: fat, situacao: 'excesso-acima-20', excesso, percentualExcesso, dasExcesso: null,
+    desenquadramento: proporcional ? 'retroativo à abertura' : `retroativo a 1º/1/${MEI.ano}`, avisos,
+  };
+}
+
 // ---------- IRPF mínimo (altas rendas), declaração 2027 / ano-calendário 2026 ----------
 // Lei 9.250 arts. 16-A e 16-B (Lei 15.270/2025) e minuta de IN da RFB (consulta pública até 09/12/2026).
 // TM = BC × AM − IR sobre rendimentos da base; AEPF = (TM com dividendos − TM sem dividendos) / dividendos;
