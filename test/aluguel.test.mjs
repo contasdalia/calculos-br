@@ -6,15 +6,15 @@ const base = { aluguel: 30000, imoveis: 6, residenciais: 6, iptuCondominio: 3000
 
 test('6 residenciais, R$ 30 mil/mês, PF na faixa de 27,5%: conferido à mão', () => {
   const r = aluguelPFxHolding({ ...base, outrosRendimentosAltos: true });
-  assert.equal(r.aliquotaIbsCbs, 3.39); // 30% × 11,3%
+  assert.equal(r.aliquotaIbsCbs, 3.15); // 30% × 10,5% (referência do Senado, PRS 76/2026)
   assert.equal(r.baseIbsCbs, 23094); // 30.000 − 3.000 − 6 × 651
   assert.equal(r.pf.contribuinteIbsCbs, true); // R$ 360 mil/ano e 6 imóveis
-  assert.equal(r.pf.ibsCbs, 782.89); // 23.094 × 3,39%
+  assert.equal(r.pf.ibsCbs, 727.46); // 23.094 × 3,15% = 727,461
   assert.equal(r.pf.ir, 6765); // (30.000 − 3.000 − 2.400) × 27,5%
-  assert.equal(r.pf.liquido, 17052.11);
+  assert.equal(r.pf.liquido, 17107.54); // 30.000 − 3.000 − 2.400 − 727,461 − 6.765 = 17.107,539
   assert.equal(r.holding.irpj, 1440); // 9.600 × 15%
   assert.equal(r.holding.csll, 864);
-  assert.equal(r.holding.liquido, 20713.11);
+  assert.equal(r.holding.liquido, 20768.54); // 30.000 − 3.000 − 2.400 − 727,461 − 1.440 − 864 − 800 = 20.768,539
   assert.equal(r.melhor, 'holding');
 });
 

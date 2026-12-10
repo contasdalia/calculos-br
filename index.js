@@ -338,8 +338,9 @@ export function salarioFamilia({ remuneracao, filhos }) {
 
 // ---------- Reforma tributária: preço com CBS/IBS em 2027 ----------
 // 2027: PIS/Cofins extintos; CBS = alíquota de referência − 0,1 p.p.; IBS de teste 0,1%; ambos "por fora"; ICMS/ISS seguem iguais.
-// Referência: cálculo do TCU (Acórdão 2933/2026) = 11,3%; fixação final pelo Senado (dez/2026).
-export const CBS2027 = { referencia: 11.3, cbs: 11.2, ibs: 0.1, fonte: 'TCU, Acórdão 2933/2026 (pendente de resolução do Senado)' };
+// Referência: 10,5%, fixada pelo Senado (PRS 76/2026, aprovado em 09/12/2026, aguardando promulgação), abaixo dos 11,3%
+// calculados pelo TCU (Acórdão 2933/2026). Em 2027: CBS = 10,5 − 0,1 = 10,4%; IBS = 0,1%.
+export const CBS2027 = { referencia: 10.5, cbs: 10.4, ibs: 0.1, fonte: 'Senado, Resolução do PRS 76/2026 (aprovada em 09/12/2026)' };
 export const PIS_COFINS = { presumido: 3.65, real: 9.25 };
 
 // Mantém a mesma margem de hoje (receita líquida − custo efetivo das compras) e calcula o preço com CBS/IBS por fora.

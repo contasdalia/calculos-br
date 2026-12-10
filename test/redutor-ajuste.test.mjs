@@ -11,14 +11,14 @@ test('fator do IPCA confere com o produto das variações mensais do IBGE (SIDRA
   perto(fatorIPCA('2026-01', '2026-10'), 1.040968, 0.000005);
 });
 
-test('compra em jan/2026, venda por R$ 1,5 milhão em 2027 (alíquota de 5,65%)', () => {
+test('compra em jan/2026, venda por R$ 1,5 milhão em 2027 (alíquota de 5,25%)', () => {
   const r = redutorAjuste({ aquisicao: '2026-01', valorAquisicao: 1000000, venda: 1500000 });
   if (IPCA.fim !== '2026-10') return; // os números abaixo valem para a série até out/2026
   perto(r.redutor, 1040968, 1);
-  assert.equal(r.aliquota, 5.65); // (11,2% + 0,1%) × 50%
+  assert.equal(r.aliquota, 5.25); // (CBS 10,4% + IBS 0,1%) × 50% = 10,5% × 50%
   perto(r.venda.base, 459032, 1);
-  perto(r.venda.ibsCbs, 459032 * 0.0565, 0.1);
-  perto(r.venda.semRedutor, 84750, 0.01);
+  perto(r.venda.ibsCbs, 24099.18, 0.1); // 459.032 × 5,25% = 24.099,18
+  perto(r.venda.semRedutor, 78750, 0.01); // 1.500.000 × 5,25%
 });
 
 test('opção pelo valor de referência quando é maior; ITBI soma nas duas', () => {

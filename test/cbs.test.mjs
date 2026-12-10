@@ -6,9 +6,9 @@ test('presumido: R$ 100 com R$ 40 de compras mantém margem de R$ 56,35', () => 
   const r = precoCBS({ preco: 100, regime: 'presumido', compras: 40 });
   assert.equal(r.margem, 56.35);
   assert.equal(r.ano2027.valorSemTributo, 96.35);
-  assert.equal(r.ano2027.precoFinal, 107.24); // 96,35 × 1,113 = 107,237…
-  assert.equal(r.ano2027.tributoLiquido, 6.37); // 10,89 − 4,52
-  assert.equal(r.variacao, 7.24);
+  assert.equal(r.ano2027.precoFinal, 106.47); // 96,35 × 1,105 (CBS 10,4% + IBS 0,1%) = 106,46675
+  assert.equal(r.ano2027.tributoLiquido, 5.92); // 96,35 × 10,5% − 40 × 10,5% = 10,11675 − 4,2 = 5,91675
+  assert.equal(r.variacao, 6.47); // 106,46675 / 100 − 1 = 6,46675%
 });
 
 test('real: crédito de 9,25% nas compras hoje e crédito integral em 2027', () => {
@@ -17,7 +17,7 @@ test('real: crédito de 9,25% nas compras hoje e crédito integral em 2027', () 
   assert.equal(r.hoje.tributo, 5.55);
   assert.equal(r.margem, 54.45);
   assert.equal(r.ano2027.valorSemTributo, 90.75);
-  assert.equal(r.ano2027.precoFinal, 101); // 90,75 × 1,113 = 101,00475
+  assert.equal(r.ano2027.precoFinal, 100.28); // 90,75 × 1,105 = 100,27875
 });
 
 test('redução no custo das compras baixa o preço necessário', () => {
