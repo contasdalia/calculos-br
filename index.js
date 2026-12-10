@@ -1043,3 +1043,48 @@ export function jcpOuDividendos({ lucro, plBase, lucrosReservas = 0, tjlp = J.tj
     ganho: r2(otimo.liquidoSocio - soDividendos.liquidoSocio), retencaoMensalDividendos: soDividendos.dividendosSocio / meses > 50000,
   };
 }
+
+// ---------- PLR (participação nos lucros ou resultados) ----------
+// Lei 10.101/2000, art. 3º: tributação exclusiva na fonte, separada dos demais rendimentos, no ano do recebimento (§5º),
+// pela tabela anual do Anexo (§6º); mais de uma parcela no ano: recalcula sobre o total do ano e abate o IR já retido (§7º);
+// deduz a pensão alimentícia judicial (ou de acordo homologado/escritura) correspondente à PLR (§10); tabela reajustada pelo
+// mesmo percentual da tabela progressiva mensal (§11). Sem dedução de dependentes nem desconto simplificado (a lei não prevê).
+// Valores: página "Tabelas 2026" da Receita Federal, tabela da PLR "a partir de maio de 2025" (1ª faixa corrigida junto com
+// a tabela mensal da MP 1.294/2025, convertida na Lei 15.191/2025). A Lei 15.270/2025 não alterou a Lei 10.101 e a redução
+// mensal dela (art. 3º-A da Lei 9.250) só se estende ao 13º, não à PLR.
+// Sem INSS (Lei 8.212/91, art. 28, §9º, "j") e sem FGTS (Lei 8.036/90, art. 15, §6º) quando paga conforme a Lei 10.101.
+export const PLR2026 = {
+  ano: 2026,
+  vigencia: 'a partir de maio de 2025',
+  faixas: [
+    { ate: 8214.4, aliquota: 0, deduzir: 0 },
+    { ate: 9922.28, aliquota: 0.075, deduzir: 616.08 },
+    { ate: 13167.0, aliquota: 0.15, deduzir: 1360.25 },
+    { ate: 16380.38, aliquota: 0.225, deduzir: 2347.78 },
+    { ate: Infinity, aliquota: 0.275, deduzir: 3166.8 },
+  ],
+};
+// valor: PLR deste pagamento; jaRecebidoNoAno: PLR já recebida da mesma fonte no mesmo ano-calendário;
+// irJaRetido: IR retido nessas parcelas anteriores; pensao: pensão alimentícia judicial descontada das PLRs do ano (total).
+export function plr({ valor, jaRecebidoNoAno = 0, irJaRetido = 0, pensao = 0, t = PLR2026 } = {}) {
+  const ok = (v) => typeof v === 'number' && Number.isFinite(v) && v >= 0;
+  if (!(ok(valor) && valor > 0)) return { erro: 'Informe o valor da PLR (maior que zero).' };
+  if (!ok(jaRecebidoNoAno)) return { erro: 'A PLR já recebida no ano não pode ser negativa.' };
+  if (!ok(irJaRetido)) return { erro: 'O IR já retido não pode ser negativo.' };
+  if (!ok(pensao)) return { erro: 'A pensão alimentícia não pode ser negativa.' };
+  const totalAno = valor + jaRecebidoNoAno;
+  if (pensao > totalAno) return { erro: 'A pensão alimentícia não pode passar do total de PLR do ano.' };
+  const base = totalAno - pensao;
+  const i = t.faixas.findIndex((f) => base <= f.ate);
+  const f = t.faixas[i];
+  const irTotalAno = r2(Math.max(0, base * f.aliquota - f.deduzir));
+  const ir = r2(Math.max(0, irTotalAno - irJaRetido));
+  return {
+    ano: t.ano, valor: r2(valor), totalAno: r2(totalAno), pensao: r2(pensao), base: r2(base),
+    faixa: i + 1, aliquota: r2(f.aliquota * 100), deduzir: f.deduzir,
+    irTotalAno, irJaRetido: r2(irJaRetido), ir, liquido: r2(valor - ir),
+    aliquotaEfetiva: r2((ir / valor) * 100), aliquotaEfetivaAno: r2((irTotalAno / totalAno) * 100),
+    retidoAMais: irJaRetido > irTotalAno + 0.005,
+    inss: 0, fgts: 0,
+  };
+}
