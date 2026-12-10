@@ -1,6 +1,6 @@
 {
   "name": "calculos-br",
-  "version": "1.9.0",
+  "version": "1.9.1",
   "description": "Cálculos trabalhistas, tributários e previdenciários do Brasil com as tabelas de 2026: salário líquido (INSS, IRRF com a isenção até R$ 5 mil), férias, 13º, rescisão, seguro-desemprego, aposentadoria INSS (EC 103), Simples Nacional 2027 (CBS/IBS), IRPFM e energia solar (Fio B). Zero dependências, testado.",
   "type": "module",
   "main": "./index.js",
@@ -36,7 +36,14 @@
     "reforma tributaria",
     "clt",
     "fio b",
-    "energia solar"
+    "energia solar",
+    "mei",
+    "das mei",
+    "microempreendedor individual",
+    "plr",
+    "participacao nos lucros",
+    "das simples",
+    "fator r"
   ],
   "homepage": "https://contasdalia.com.br/api/",
   "repository": {
