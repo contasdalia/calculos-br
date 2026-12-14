@@ -574,6 +574,7 @@ export function meiDas({ atividade, faturamentoAno, mesesAtividade, transporteMu
     const partes = temIcms && temIss ? [[excesso / 2, pIcms], [excesso - excesso / 2, pIss]] : [[excesso, temIcms ? pIcms : pIss]];
     const valor = r2(partes.reduce((s, [v, p]) => s + v * p / 100, 0));
     const aliquota = temIcms && temIss ? Math.round((pIcms + pIss) / 2 * 1e4) / 1e4 : partes[0][1];
+    avisos.push(`O DAS de excesso é pago sem multa nem juros, em parcela única junto com o DAS de janeiro de ${MEI.ano + 1} (LC 123, art. 18-A, § 10: "sem acréscimos").`);
     avisos.push(`Comunique o desenquadramento no Portal do Simples Nacional até o último dia útil do mês seguinte ao do excesso; a partir de 1º/1/${MEI.ano + 1} a empresa passa ao Simples Nacional como microempresa (LC 123, art. 18-A, § 7º, ${proporcional ? 'IV' : 'III'}, a).`);
     return {
       ...base, faturamentoAno: fat, situacao: 'excesso-ate-20', excesso, percentualExcesso,
@@ -1250,5 +1251,135 @@ export function plr({ valor, jaRecebidoNoAno = 0, irJaRetido = 0, pensao = 0, t 
     aliquotaEfetiva: r2((ir / valor) * 100), aliquotaEfetivaAno: r2((irTotalAno / totalAno) * 100),
     retidoAMais: irJaRetido > irTotalAno + 0.005,
     inss: 0, fgts: 0,
+  };
+}
+
+// ---------- Criptoativos: Imposto de Renda da pessoa física (ano-calendário 2026) ----------
+// Corretora nacional e autocustódia de residente no Brasil (P&R IRPF 2026, perguntas 473, 653 e 679): ganho de capital mensal.
+// - Isenção: Lei 9.250/1995, art. 22, II: isento quando o total vendido no mês é "igual ou inferior a" R$ 35.000,00
+//   (soma de todos os criptoativos, inclusive troca cripto-cripto pelo valor de mercado em reais e stablecoins).
+// - Alíquotas: Lei 8.981/1995, art. 21 (redação da Lei 13.259/2016): 15% sobre a parcela do ganho até R$ 5 mi, 17,5% sobre a
+//   parcela de R$ 5 mi a R$ 10 mi, 20% de R$ 10 mi a R$ 30 mi e 22,5% sobre a parcela acima de R$ 30 mi (progressivas por parcela).
+// - DARF 4600 até o último dia útil do mês seguinte (art. 21, §1º). Perda não compensa ganho (regime de ganho de capital).
+// - DeCripto: IN RFB 2.291/2025, art. 5º, II e §3º: pessoa física que opera por prestadora no exterior, plataforma descentralizada
+//   ou sem prestadora informa quando o valor mensal das operações, isolado ou conjuntamente, é "maior que" R$ 35.000,00.
+// Corretora estrangeira: Lei 14.754/2023, arts. 2º, 3º (§1º, I: ativos virtuais) e 9º: 15% no ajuste anual, perdas compensáveis.
+export const CRIPTO2026 = {
+  isencaoVendasMes: 35000,
+  faixas: [
+    { ate: 5000000, aliquota: 0.15 },
+    { ate: 10000000, aliquota: 0.175 },
+    { ate: 30000000, aliquota: 0.2 },
+    { ate: Infinity, aliquota: 0.225 },
+  ],
+  darf: '4600',
+  darfMinimo: 10,
+  decriptoAcimaDe: 35000,
+  aliquotaExterior: 0.15,
+};
+
+// Domingo de Páscoa (algoritmo de Meeus/Jones/Butcher, calendário gregoriano). Devolve 'AAAA-MM-DD'.
+export function pascoa(ano) {
+  const a = ano % 19, b = Math.floor(ano / 100), c = ano % 100, d = Math.floor(b / 4), e = b % 4;
+  const f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3), h = (19 * a + b - d - g + 15) % 30;
+  const i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451);
+  const mes = Math.floor((h + l - 7 * m + 114) / 31), dia = ((h + l - 7 * m + 114) % 31) + 1;
+  return `${ano}-${String(mes).padStart(2, '0')}-${String(dia).padStart(2, '0')}`;
+}
+const isoUTC = (d) => d.toISOString().slice(0, 10);
+const somaDias = (iso, n) => { const d = new Date(iso + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return isoUTC(d); };
+// Dias sem expediente bancário em todo o país: feriados nacionais (Lei 662/1949, Lei 6.802/1980, Lei 14.759/2023),
+// Carnaval (segunda e terça), Sexta-feira Santa, Corpus Christi e 31/12 (sem atendimento ao público nos bancos;
+// na Agenda Tributária de dezembro de 2025 o DARF 4600 venceu em 30/12, não em 31/12).
+export function diasSemExpediente(ano) {
+  const p = pascoa(ano);
+  const fixos = ['01-01', '04-21', '05-01', '09-07', '10-12', '11-02', '11-15', '11-20', '12-25', '12-31'].map((x) => `${ano}-${x}`);
+  return new Set([...fixos, somaDias(p, -48), somaDias(p, -47), somaDias(p, -2), somaDias(p, 60)]);
+}
+// Último dia útil do mês (mes de 1 a 12). Devolve 'AAAA-MM-DD'.
+export function ultimoDiaUtil(ano, mes) {
+  const fechado = diasSemExpediente(ano);
+  const d = new Date(Date.UTC(ano, mes, 0));
+  while (d.getUTCDay() === 0 || d.getUTCDay() === 6 || fechado.has(isoUTC(d))) d.setUTCDate(d.getUTCDate() - 1);
+  return isoUTC(d);
+}
+// Vencimento do DARF 4600 das vendas de um mês ('AAAA-MM'): último dia útil do mês seguinte.
+export function vencimentoDarfCripto(mes) {
+  const m = /^(\d{4})-(\d{2})$/.exec(String(mes ?? ''));
+  if (!m) return null;
+  const ano = Number(m[1]), mm = Number(m[2]);
+  if (mm < 1 || mm > 12) return null;
+  return mm === 12 ? ultimoDiaUtil(ano + 1, 1) : ultimoDiaUtil(ano, mm + 1);
+}
+// Imposto sobre o ganho de capital pelas faixas progressivas: cada alíquota só sobre a parcela do ganho dentro da faixa.
+export function impostoGanhoCapital(ganho, t = CRIPTO2026) {
+  const partes = [];
+  let anterior = 0, total = 0;
+  for (const f of t.faixas) {
+    if (ganho <= anterior) break;
+    const base = Math.min(ganho, f.ate) - anterior;
+    const imposto = base * f.aliquota;
+    partes.push({ de: anterior, ate: f.ate, aliquota: f.aliquota, base: r2(base), imposto: r2(imposto) });
+    total += imposto;
+    anterior = f.ate;
+  }
+  return { imposto: r2(total), partes };
+}
+// Custo médio ponderado de um ativo: valor total pago ÷ quantidade comprada, vezes a quantidade vendida.
+export function custoMedioCripto({ quantidadeComprada, valorComprado, quantidadeVendida }) {
+  const ok = (v) => typeof v === 'number' && Number.isFinite(v);
+  if (!(ok(quantidadeComprada) && quantidadeComprada > 0)) return { erro: 'Informe a quantidade comprada do ativo.' };
+  if (!(ok(valorComprado) && valorComprado >= 0)) return { erro: 'Informe o valor total pago nas compras do ativo.' };
+  if (!(ok(quantidadeVendida) && quantidadeVendida > 0)) return { erro: 'Informe a quantidade vendida do ativo.' };
+  if (quantidadeVendida > quantidadeComprada) return { erro: 'A quantidade vendida não pode passar da quantidade comprada.' };
+  const medio = valorComprado / quantidadeComprada;
+  return { custoMedio: medio, custo: r2(medio * quantidadeVendida), saldoQuantidade: quantidadeComprada - quantidadeVendida, saldoCusto: r2(valorComprado - medio * quantidadeVendida) };
+}
+// Apuração mensal (corretora nacional ou autocustódia de residente no Brasil).
+// mes: 'AAAA-MM' das vendas; vendas: total vendido no mês (R$); custo: custo de aquisição das unidades vendidas (R$);
+// ou, sem custo, compra = { quantidadeComprada, valorComprado, quantidadeVendida } para o custo médio de um ativo;
+// foraNacional: valor das operações do mês fora de corretora nacional (exchange estrangeira, P2P, DeFi), para a DeCripto.
+export function criptoMensal({ mes, vendas, custo, compra, foraNacional = 0, t = CRIPTO2026 } = {}) {
+  const ok = (v) => typeof v === 'number' && Number.isFinite(v) && v >= 0;
+  if (!(ok(vendas) && vendas > 0)) return { erro: 'Informe o total vendido no mês (maior que zero).' };
+  if (!ok(foraNacional)) return { erro: 'O valor das operações fora de corretora nacional não pode ser negativo.' };
+  let medio = null;
+  if (custo === undefined || custo === null) {
+    if (!compra) return { erro: 'Informe o custo de aquisição do que foi vendido, ou preencha a ajuda de custo médio.' };
+    medio = custoMedioCripto(compra);
+    if (medio.erro) return medio;
+    custo = medio.custo;
+  }
+  if (!ok(custo)) return { erro: 'O custo de aquisição não pode ser negativo.' };
+  const vencimento = mes ? vencimentoDarfCripto(mes) : null;
+  if (mes && !vencimento) return { erro: 'Mês inválido: use AAAA-MM.' };
+  const ganho = r2(vendas - custo);
+  const isento = vendas <= t.isencaoVendasMes;
+  const prejuizo = ganho < 0;
+  const tributavel = !isento && ganho > 0 ? ganho : 0;
+  const { imposto, partes } = impostoGanhoCapital(tributavel, t);
+  return {
+    mes: mes || null, vendas: r2(vendas), custo: r2(custo), custoMedio: medio, ganho,
+    limiteIsencao: t.isencaoVendasMes, isento, prejuizo, ganhoIsento: isento && ganho > 0 ? ganho : 0, ganhoTributavel: tributavel,
+    imposto, partes, aliquotaEfetiva: tributavel ? r2((imposto / tributavel) * 100) : 0,
+    darf: imposto > 0 ? t.darf : null, vencimento: imposto > 0 ? vencimento : null, abaixoMinimoDarf: imposto > 0 && imposto < t.darfMinimo,
+    foraNacional: r2(foraNacional), decripto: foraNacional > t.decriptoAcimaDe, decriptoPrazo: foraNacional > t.decriptoAcimaDe && mes ? vencimentoDecripto(mes) : null,
+  };
+}
+// DeCripto mensal: até o último dia útil do mês seguinte ao das operações (IN RFB 2.291/2025, art. 12, I).
+export const vencimentoDecripto = (mes) => vencimentoDarfCripto(mes);
+// Corretora estrangeira (Lei 14.754/2023): 15% sobre o resultado líquido do ano, no ajuste anual; perdas do ano e de anos
+// anteriores (já informadas na declaração) abatem os ganhos; o que sobrar de perda passa para os anos seguintes. Sem isenção de R$ 35 mil.
+export function criptoExterior({ ganhos = 0, perdas = 0, perdasAnteriores = 0, t = CRIPTO2026 } = {}) {
+  const ok = (v) => typeof v === 'number' && Number.isFinite(v) && v >= 0;
+  if (![ganhos, perdas, perdasAnteriores].every(ok)) return { erro: 'Ganhos, perdas e perdas de anos anteriores não podem ser negativos.' };
+  if (!(ganhos > 0 || perdas > 0)) return { erro: 'Informe os ganhos ou as perdas do ano na corretora estrangeira.' };
+  const resultadoAno = r2(ganhos - perdas);
+  const liquido = r2(resultadoAno - perdasAnteriores);
+  const base = liquido > 0 ? liquido : 0;
+  const compensadoAnteriores = r2(Math.min(perdasAnteriores, Math.max(0, resultadoAno)));
+  return {
+    ganhos: r2(ganhos), perdas: r2(perdas), resultadoAno, perdasAnteriores: r2(perdasAnteriores), compensadoAnteriores,
+    base, aliquota: t.aliquotaExterior, imposto: r2(base * t.aliquotaExterior), perdaAcumulada: liquido < 0 ? r2(-liquido) : 0,
   };
 }

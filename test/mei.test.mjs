@@ -102,3 +102,10 @@ test('2027 (LC 238/2026 e LC 214/2025) e validações', () => {
   assert.equal(meiDas({ atividade: ' Servicos ' }).das.total, 86.05);
   assert.equal(meiDas({ atividade: 'comercio', faturamentoAno: '' }).situacao, null);
 });
+
+test('DAS de excesso até 20%: aviso do § 10 (sem acréscimos)', () => {
+  const r = meiDas({ atividade: 'comercio', faturamentoAno: 90000 });
+  assert.ok(r.avisos.some((a) => a.includes('§ 10') && a.includes('sem multa nem juros')));
+  const acima = meiDas({ atividade: 'comercio', faturamentoAno: 97200.01 });
+  assert.ok(!acima.avisos.some((a) => a.includes('§ 10')));
+});

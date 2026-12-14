@@ -62,6 +62,8 @@ linhaF150(e.f150[0]); // '|F150|18|270000,00|20000,00|250000,00|20833,33|50|1,65
 | Imposto de renda | `irpfAnual` (declaração 2027: completo x simplificado, redução anual da Lei 15.270), `impostoAnualTabela`, `reducaoAnual`, `aliquotaIRPFM`, `irpfMinimo` (imposto mínimo das altas rendas, Lei 15.270/2025) |
 | Imóveis (reforma) | `redutorAjuste` (redutor de ajuste em 31/12/2026 pelo IPCA ou valor de referência, IBS/CBS na venda), `fatorIPCA`, `IPCA` (série do IBGE embutida) |
 | IR do sócio | `jcpOuDividendos` (JCP com IRRF de 17,5% da LC 224/2025 x dividendos com o IRPF mínimo da Lei 15.270, Lucro Real: limite pela TJLP e melhor combinação), `JCP2026` |
+| Criptoativos | `criptoMensal` (IR mensal de pessoa física 2026: isenção de vendas até R$ 35 mil, alíquotas progressivas, DARF 4600 e DeCripto), `criptoExterior` (Lei 14.754/2023, 15% no ajuste anual), `impostoGanhoCapital`, `custoMedioCripto`, `vencimentoDarfCripto`, `CRIPTO2026` |
+| Datas | `pascoa` (domingo de Páscoa, para feriados móveis) |
 | Energia solar | `solarFioB` (payback com a transição do Fio B da Lei 14.300/2022), `percentualFioB`, `tir` |
 
 As tabelas ficam exportadas (`TABELAS`, `SIMPLES`, `SIMPLES_2026`, `MEI`, `PLR2026`, `CBS2027`, `APOSENTADORIA`, `SOLAR`...) com a fonte de cada número em comentário. Para outro ano, passe sua própria tabela no parâmetro `t`.
