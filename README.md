@@ -105,3 +105,7 @@ Exemplo no Claude Code: `claude mcp add --transport http contas-da-lia https://l
 ## Como é publicado
 
 As versões a partir da 1.4.1 saem pelo GitHub Actions com *trusted publishing* (OIDC) do npm: nenhum token fica guardado, e o npm registra a procedência de cada versão (de qual commit e de qual workflow ela saiu). O workflow roda os testes antes de publicar: `.github/workflows/publicar.yml`.
+
+## Contribuir
+
+Erros de cálculo, sugestões e pull requests são bem-vindos: veja o [guia de contribuição](CONTRIBUTING.md). Toda correção precisa de fonte oficial e de teste.
