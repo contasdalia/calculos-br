@@ -46,9 +46,18 @@ test('limite do simplificado (R$ 17.640) e saldo a restituir', () => {
 });
 
 test('completo vence com dependentes, saúde e educação; educação limitada por pessoa', () => {
-  const r = irpfAnual({ rendimentos: 120000, previdencia: 11000, dependentes: 2, educacao: 20000, saude: 15000 });
+  const r = irpfAnual({ rendimentos: 120000, previdencia: 11000, dependentes: 2, educacao: [9000, 6000, 5000], saude: 15000 });
   assert.equal(r.completo.deducao, 11000 + 2 * 2275.08 + 3 * 3561.5 + 15000);
   assert.equal(r.melhor, 'completo');
+});
+
+test('educação: a sobra de uma pessoa não passa para outra (Lei 9.250, art. 8º, II, b)', () => {
+  // Titular gastou 9.000 e o dependente 1.000: deduz 3.561,50 + 1.000 = 4.561,50, não 2 × 3.561,50.
+  const r = irpfAnual({ rendimentos: 100000, dependentes: 1, educacao: [9000, 1000] });
+  assert.equal(r.completo.deducao, 2275.08 + 3561.5 + 1000);
+  // Número sozinho = uma pessoa; gasto de quem não é dependente declarado não entra.
+  assert.equal(irpfAnual({ rendimentos: 100000, dependentes: 2, educacao: 20000 }).completo.deducao, 2 * 2275.08 + 3561.5);
+  assert.equal(irpfAnual({ rendimentos: 100000, dependentes: 0, educacao: [2000, 3000] }).completo.deducao, 2000);
 });
 
 test('PGBL limitado a 12% dos rendimentos', () => {

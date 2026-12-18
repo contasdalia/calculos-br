@@ -1095,11 +1095,15 @@ export function reducaoAnual(rendimentos, imposto, t = IRPF2027) {
  * Ajuste anual (modelo completo × simplificado), já com a redução da Lei 15.270.
  * rendimentos: tributáveis sujeitos ao ajuste (sem 13º, que é exclusivo na fonte)
  * previdencia: INSS/previdência oficial pagos; pgbl: contribuições a PGBL/Funpresp (limite de 12%)
- * educacao: total gasto com instrução (limite por pessoa); saude: despesas médicas (sem limite)
+ * educacao: gasto com instrução POR PESSOA, numa lista [titular, dependente 1, ...]; cada valor é limitado a
+ *   t.educacaoPorPessoa (Lei 9.250/1995, art. 8º, II, b) e a sobra de uma pessoa não passa para outra. Um número
+ *   sozinho conta como o gasto de uma pessoa. Só entram 1 + dependentes pessoas.
+ * saude: despesas médicas (sem limite)
  */
 export function irpfAnual({ rendimentos, previdencia = 0, dependentes = 0, educacao = 0, saude = 0, pensao = 0, pgbl = 0, irRetido = 0, t = IRPF2027 }) {
   if (!(rendimentos >= 0)) return { erro: 'Informe os rendimentos tributáveis do ano.' };
-  const educ = Math.min(educacao, t.educacaoPorPessoa * (1 + dependentes));
+  const pessoas = (Array.isArray(educacao) ? educacao : [educacao]).slice(0, 1 + Math.max(0, Math.floor(dependentes)));
+  const educ = pessoas.reduce((s, v) => s + Math.min(Math.max(0, Number(v) || 0), t.educacaoPorPessoa), 0);
   const prev = previdencia + Math.min(pgbl, rendimentos * t.pgblLimite);
   const deducoes = prev + dependentes * t.dependente + educ + saude + pensao;
   const calc = (deducao) => {
