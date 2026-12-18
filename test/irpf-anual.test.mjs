@@ -69,3 +69,34 @@ test('tabela anual nos limites', () => {
   assert.equal(impostoAnualTabela(29145.6), 0);
   assert.ok(Math.abs(impostoAnualTabela(33919.8) - 358.065) < 1e-6);
 });
+
+// Tabela do artigo do TabNews (02/01/2027): simplificado sem outras deduções, valores esperados conferidos à mão.
+// 65.000: base 52.000 × 22,5% − 8.105,85 = 3.594,15; redução 8.429,73 − 0,095575 × 65.000 = 2.217,355 → 1.376,80
+// 70.000: base 56.000 × 27,5% − 10.904,66 = 4.495,34; redução 1.739,48 → 2.755,86
+// 80.000: base 64.000 × 27,5% − 10.904,66 = 6.695,34; redução 783,73 → 5.911,61
+// 88.200: base 70.560 × 27,5% − 10.904,66 = 8.499,34; redução 0,015 → 8.499,33 (arredondado)
+// 90.000: base 72.360 (desconto no limite de 17.640) × 27,5% − 10.904,66 = 8.994,34; sem redução
+test('faixa de transição da redução: tabela do artigo, bordas e alíquota marginal', () => {
+  const s = (R) => irpfAnual({ rendimentos: R }).simplificado;
+  assert.equal(s(60000).imposto, 0);
+  assert.equal(s(60001).imposto, 0);
+  assert.equal(s(65000).imposto, 1376.8);
+  assert.equal(s(70000).imposto, 2755.86);
+  assert.equal(s(80000).imposto, 5911.61);
+  assert.equal(s(88200).imposto, 8499.33);
+  assert.equal(s(88201).reducao, 0);
+  assert.equal(s(90000).imposto, 8994.34);
+  // 31,56% na margem entre 70 mil e 88,2 mil; 27,56% entre ~60 mil e 70 mil; 27,5% acima de 88,2 mil
+  assert.ok(Math.abs((s(80000).imposto - s(70000).imposto) / 10000 - 0.315575) < 1e-5);
+  assert.ok(Math.abs((s(68000).imposto - s(62000).imposto) / 6000 - 0.275575) < 1e-5);
+  assert.ok(Math.abs((s(100000).imposto - s(90000).imposto) / 10000 - 0.275) < 1e-5);
+});
+
+test('imposto nunca diminui quando o rendimento aumenta (de 0 a 200 mil, passo de 50)', () => {
+  let antes = 0;
+  for (let R = 0; R <= 200000; R += 50) {
+    const r = irpfAnual({ rendimentos: R });
+    assert.ok(r.imposto >= antes - 0.01, `caiu em ${R}: ${r.imposto} < ${antes}`);
+    antes = r.imposto;
+  }
+});
