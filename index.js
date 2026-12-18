@@ -87,6 +87,26 @@ export function salarioLiquido({ salario, dependentes = 0, pensao = 0, outrosDes
   return { bruto: r2(salario), inss: vInss, ir, pensao: r2(pensao), outrosDescontos: r2(outrosDescontos), liquido: r2(liquido) };
 }
 
+// Aumento salarial: quanto do aumento chega ao líquido (INSS e IRRF antes e depois). Aceita valor ou percentual.
+// Na faixa do redutor da Lei 15.270 (R$ 5.000 a R$ 7.350) a redução encolhe enquanto a tabela sobe, e sobra perto de metade.
+export function aumentoSalarial({ salario, aumento = 0, aumentoPct = 0, dependentes = 0, t = TABELAS }) {
+  if (!(salario > 0)) return { erro: 'Informe o salário bruto atual.' };
+  const valor = r2(aumento > 0 ? aumento : (salario * Math.max(0, aumentoPct)) / 100);
+  if (!(valor > 0)) return { erro: 'Informe o aumento em reais ou em porcentagem.' };
+  const antes = salarioLiquido({ salario, dependentes, t });
+  const depois = salarioLiquido({ salario: r2(salario + valor), dependentes, t });
+  const fica = r2(depois.liquido - antes.liquido);
+  const red = t.redutor;
+  return {
+    aumento: valor, antes, depois,
+    inss: r2(depois.inss - antes.inss),
+    ir: r2(depois.ir.imposto - antes.ir.imposto),
+    fica,
+    ficaPct: r2((fica / valor) * 100),
+    faixaRedutor: salario < red.faixaAte && salario + valor > red.isencaoAte,
+  };
+}
+
 // 13º: tributação exclusiva na fonte, sem desconto simplificado; redutor aplicável.
 export function decimoTerceiro({ salario, meses = 12, mediaVariaveis = 0, dependentes = 0, t = TABELAS }) {
   const m = Math.min(12, Math.max(0, Math.floor(meses)));

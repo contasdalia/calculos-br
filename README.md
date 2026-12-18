@@ -53,7 +53,7 @@ linhaF150(e.f150[0]); // '|F150|18|270000,00|20000,00|250000,00|20833,33|50|1,65
 
 | Área | Funções |
 |---|---|
-| Folha | `salarioLiquido`, `inss`, `irrf`, `redutorIR`, `horaExtra`, `adicionalNoturno`, `insalubridade`, `periculosidade`, `salarioFamilia` |
+| Folha | `salarioLiquido`, `aumentoSalarial`, `inss`, `irrf`, `redutorIR`, `horaExtra`, `adicionalNoturno`, `insalubridade`, `periculosidade`, `salarioFamilia` |
 | Férias, 13º e rescisão | `ferias`, `decimoTerceiro`, `rescisao`, `diasAvisoPrevio`, `avosPeriodo`, `avosCalendario`, `anosCompletos`, `seguroDesemprego` |
 | Previdência | `aposentadoriaINSS`, `pontosExigidos`, `idadeProgressivaMeses`, `coeficienteINSS`, `fatorPrevidenciario` |
 | Reforma tributária | `precoCBS` (CBS 2027), `creditoEstoqueCBS` e `linhaF150` (crédito de CBS sobre o estoque de abertura e registro F150), `aliquotaSimples`, `simplesDentroFora` (Simples Nacional: CBS/IBS dentro ou fora do DAS), `aluguelPFxHolding` |
