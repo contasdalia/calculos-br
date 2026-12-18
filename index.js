@@ -1,7 +1,7 @@
-// Motor de cálculo trabalhista — tabelas vigentes em 2026.
-// Fontes: Portaria Interministerial MPS/MF nº 13/2026 (INSS);
-// Lei 15.270/2025 + tabela progressiva mensal vigente desde 05/2025 (IRRF).
-// Ao atualizar o ano, altere apenas o objeto TABELAS e rode `npm test`.
+// Motor de cálculo trabalhista: tabelas do ano em TABELAS (fontes oficiais em TABELAS.fontes).
+// IRRF: Lei 15.270/2025 + tabela progressiva mensal vigente desde 05/2025.
+// Ao virar o ano, troque só o objeto TABELAS (valores, seguro, salário-família e fontes) e rode `npm test`.
+// Site, API e planilhas leem daqui.
 
 export const TABELAS = {
   ano: 2026,
@@ -23,6 +23,15 @@ export const TABELAS = {
   descontoSimplificado: 607.2,
   // Redutor da Lei 15.270/2025, calculado sobre o rendimento tributável bruto
   redutor: { isencaoAte: 5000, maximo: 312.89, faixaAte: 7350, a: 978.62, b: 0.133145 },
+  // Seguro-desemprego (o mínimo da parcela é o salário mínimo acima) e salário-família.
+  seguro: { teto: 2518.65, f1: 2222.17, f2: 3703.99, base2: 1777.74 },
+  salarioFamilia: { cota: 67.54, limite: 1980.38 },
+  // Atos oficiais de onde saíram os valores: as citações do site e das planilhas vêm daqui.
+  fontes: {
+    salarioMinimo: { ato: 'Decreto 12.797', ano: 2025, data: '23/12/2025' },
+    inss: { ato: 'Portaria Interministerial MPS/MF nº 13', ano: 2026, data: '09/01/2026', dou: '12/01/2026' }, // faixas, teto e salário-família
+    seguro: { orgao: 'MTE', vigencia: '11/01/2026' },
+  },
 };
 
 const r2 = (v) => Math.round(Math.round(v * 1e6) / 1e4) / 100;
@@ -253,7 +262,7 @@ export function rescisao({ salario, admissao, saida, tipo = 'semJusta', aviso = 
 }
 
 // ---------- Seguro-desemprego ----------
-export const SEGURO = { minimo: TABELAS.salarioMinimo, teto: 2518.65, f1: 2222.17, f2: 3703.99, base2: 1777.74 };
+export const SEGURO = { minimo: TABELAS.salarioMinimo, ...TABELAS.seguro };
 
 export function seguroDesemprego({ salarios, solicitacao = 1, mesesTrabalhados, s = SEGURO }) {
   const validos = salarios.filter((v) => v > 0);
@@ -330,7 +339,7 @@ export function custoFuncionario({ salario, regime = 'simples', rat = 2, terceir
   };
 }
 
-export const SALARIO_FAMILIA = { cota: 67.54, limite: 1980.38 };
+export const SALARIO_FAMILIA = TABELAS.salarioFamilia;
 export function salarioFamilia({ remuneracao, filhos }) {
   const tem = remuneracao > 0 && remuneracao <= SALARIO_FAMILIA.limite;
   return { direito: tem, cota: SALARIO_FAMILIA.cota, total: tem ? r2(SALARIO_FAMILIA.cota * filhos) : 0 };
@@ -805,8 +814,8 @@ export function solarFioB({ consumo, tarifa, fioB = P.fioB, ligacao = P.ligacao,
 // Convenção (ESPEC §5.2): tudo em MESES COMPLETOS (a lei apura em dias); a exigência de cada regra é a do ano civil da data.
 export const APOSENTADORIA = {
   ano: TABELAS.ano,
-  salarioMinimo: TABELAS.salarioMinimo, // Decreto 12.797, de 23/12/2025 (piso do benefício: CF art. 201 § 2º)
-  teto: TABELAS.inss.at(-1).ate, // Portaria Interministerial MPS/MF nº 13, de 09/01/2026 (DOU 12/01/2026)
+  salarioMinimo: TABELAS.salarioMinimo, // TABELAS.fontes.salarioMinimo (piso do benefício: CF art. 201 § 2º)
+  teto: TABELAS.inss.at(-1).ate, // TABELAS.fontes.inss
   reforma: '2019-11-13', // EC 103/2019 publicada e em vigor em 13/11/2019
   aliquotaFator: 0.31, // Lei 9.876/1999, anexo; Decreto 3.048, art. 188-E § 2º
   bonusMulherFator: 5, // anos somados ao TC da mulher no fator (Lei 8.213, art. 29 § 9º, I)
@@ -1381,5 +1390,38 @@ export function criptoExterior({ ganhos = 0, perdas = 0, perdasAnteriores = 0, t
   return {
     ganhos: r2(ganhos), perdas: r2(perdas), resultadoAno, perdasAnteriores: r2(perdasAnteriores), compensadoAnteriores,
     base, aliquota: t.aliquotaExterior, imposto: r2(base * t.aliquotaExterior), perdaAcumulada: liquido < 0 ? r2(-liquido) : 0,
+  };
+}
+
+// ---------- À vista com desconto ou parcelado (IPVA, IPTU, anuidade escolar) ----------
+// Compara pagar hoje com desconto contra parcelar sem juros explícitos. A 1ª parcela vence no mesmo dia da cota única
+// (como no IPVA e no IPTU), as demais de mês em mês. taxaImplicita é a taxa mensal i que iguala o valor à vista ao
+// valor presente das parcelas: avista = parcela × Σ (1+i)^-k, k = 0..n−1. Parcelar só compensa se o seu dinheiro
+// aplicado render mais que essa taxa por mês (rendimento líquido, já sem IR).
+// Entradas em reais e em %: valor (total sem desconto), descontoPct, parcelas, rendimentoMensalPct.
+export function avistaOuParcelado({ valor, descontoPct = 0, parcelas = 1, rendimentoMensalPct = 0 } = {}) {
+  const ok = (v) => typeof v === 'number' && Number.isFinite(v) && v >= 0;
+  if (!(ok(valor) && valor > 0)) return { erro: 'Informe o valor sem desconto (maior que zero).' };
+  if (!(ok(descontoPct) && descontoPct < 100)) return { erro: 'O desconto à vista vai de 0% a menos de 100%.' };
+  if (!(Number.isInteger(parcelas) && parcelas >= 1 && parcelas <= 24)) return { erro: 'O número de parcelas vai de 1 a 24.' };
+  if (!(ok(rendimentoMensalPct) && rendimentoMensalPct < 20)) return { erro: 'O rendimento mensal vai de 0% a menos de 20%.' };
+  const avista = r2(valor * (1 - descontoPct / 100));
+  const parcela = r2(valor / parcelas);
+  const vp = (i) => { let s = 0; for (let k = 0; k < parcelas; k++) s += 1 / (1 + i) ** k; return (valor / parcelas) * s; };
+  let taxa = 0;
+  if (parcelas > 1 && descontoPct > 0) {
+    let lo = 0, hi = 1; // vp é decrescente em i; procura vp(i) = avista
+    for (let n = 0; n < 200; n++) { const m = (lo + hi) / 2; if (vp(m) > valor * (1 - descontoPct / 100)) lo = m; else hi = m; }
+    taxa = (lo + hi) / 2;
+  }
+  const taxaImplicitaPct = Math.round(taxa * 1e6) / 1e4;
+  // Parcelar e deixar o valor à vista aplicado: quanto sobra (ou falta) depois da última parcela, em reais de hoje.
+  const j = rendimentoMensalPct / 100;
+  let vpParcelado = 0; for (let k = 0; k < parcelas; k++) vpParcelado += (valor / parcelas) / (1 + j) ** k;
+  const vantagemParcelarHoje = r2(valor * (1 - descontoPct / 100) - vpParcelado);
+  return {
+    valor: r2(valor), descontoPct, avista, economiaAvista: r2(valor - avista), parcelas, parcela,
+    taxaImplicitaPct, rendimentoMensalPct, vantagemParcelarHoje,
+    melhor: parcelas === 1 || descontoPct === 0 ? (descontoPct > 0 ? 'avista' : 'parcelado') : vantagemParcelarHoje > 0.005 ? 'parcelado' : 'avista',
   };
 }
