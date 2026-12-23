@@ -6,7 +6,7 @@ const base = { aluguel: 30000, imoveis: 6, residenciais: 6, iptuCondominio: 3000
 
 test('6 residenciais, R$ 30 mil/mês, PF na faixa de 27,5%: conferido à mão', () => {
   const r = aluguelPFxHolding({ ...base, outrosRendimentosAltos: true });
-  assert.equal(r.aliquotaIbsCbs, 3.15); // 30% × 10,5% (referência do Senado, PRS 76/2026)
+  assert.equal(r.aliquotaIbsCbs, 3.15); // 30% × 10,5% (referência do Senado, Resolução 61/2026)
   assert.equal(r.baseIbsCbs, 23094); // 30.000 − 3.000 − 6 × 651
   assert.equal(r.pf.contribuinteIbsCbs, true); // R$ 360 mil/ano e 6 imóveis
   assert.equal(r.pf.ibsCbs, 727.46); // 23.094 × 3,15% = 727,461
