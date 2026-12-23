@@ -60,7 +60,7 @@ test('Férias: abono pecuniário de 10 dias é isento', () => {
 });
 
 test('Hora extra com DSR', () => {
-  const r = horaExtra({ salario: 2200, horas50: 10, diasUteis: 25, domingosFeriados: 5 });
+  const r = horaExtra({ salario: 2200, jornadaMensal: 220, horas50: 10, diasUteis: 25, domingosFeriados: 5 });
   assert.equal(r.valorHora, 10);
   assert.equal(r.v50, 150);
   assert.equal(r.dsr, 30);

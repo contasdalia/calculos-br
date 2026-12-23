@@ -134,13 +134,20 @@ export function ferias({ salario, dias = 30, diasVendidos = 0, mediaVariaveis = 
   return { gozados, valorFerias, terco, abono, tercoAbono, bruto, inss: vInss, ir, liquido: r2(bruto - vInss - ir.imposto) };
 }
 
-// Horas extras com reflexo no DSR (Súmula 172 TST).
-export function horaExtra({ salario, jornadaMensal = 220, horas50 = 0, horas100 = 0, diasUteis = 25, domingosFeriados = 5 }) {
+// Divisor do salário-hora pela data do trabalho: EC 141/2026 (42 h por semana desde 16/12/2026 e 40 h desde 16/12/2027),
+// Decreto 13.173/2026, art. 5º (210 e 200) e Portaria MTE 2.041/2026, art. 10. Divisor menor já previsto em contrato ou
+// norma coletiva prevalece: por isso jornadaMensal continua editável.
+export const DIVISORES = [{ desde: '2027-12-16', divisor: 200, semana: 40 }, { desde: '2026-12-16', divisor: 210, semana: 42 }, { desde: '1988-10-05', divisor: 220, semana: 44 }];
+export const divisorEm = (dataISO) => DIVISORES.find((d) => dataISO >= d.desde)?.divisor ?? 220;
+
+// Horas extras com reflexo no DSR. Sem diasUteis/domingosFeriados: 1/6 do valor das horas extras (Portaria MTE
+// 2.041/2026, art. 11, § 7º, desde 16/12/2026). Com os dois informados: regra anterior, por dias (Súmula 172 do TST).
+export function horaExtra({ salario, jornadaMensal = 210, horas50 = 0, horas100 = 0, diasUteis, domingosFeriados }) {
   const valorHora = salario / jornadaMensal;
   const v50 = r2(valorHora * 1.5 * horas50);
   const v100 = r2(valorHora * 2 * horas100);
   const totalHE = v50 + v100;
-  const dsr = diasUteis > 0 ? r2((totalHE / diasUteis) * domingosFeriados) : 0;
+  const dsr = diasUteis > 0 && domingosFeriados !== undefined ? r2((totalHE / diasUteis) * domingosFeriados) : r2(totalHE / 6);
   return { valorHora: r2(valorHora), v50, v100, dsr, total: r2(totalHE + dsr) };
 }
 
@@ -304,7 +311,7 @@ export function seguroDesemprego({ salarios, solicitacao = 1, mesesTrabalhados, 
 }
 
 // ---------- Adicionais ----------
-export function adicionalNoturno({ salario, jornadaMensal = 220, horasNoturnas = 0, percentual = 20 }) {
+export function adicionalNoturno({ salario, jornadaMensal = 210, horasNoturnas = 0, percentual = 20 }) {
   const valorHora = salario / jornadaMensal;
   const horasFictas = (horasNoturnas * 60) / 52.5; // hora noturna reduzida (art. 73, §1º, CLT)
   const adicional = r2(valorHora * (percentual / 100) * horasFictas);

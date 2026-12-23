@@ -69,7 +69,7 @@ test('seguro-desemprego: faixas de 2026', () => {
 });
 
 test('adicional noturno usa hora reduzida de 52min30s', () => {
-  const r = adicionalNoturno({ salario: 2200, horasNoturnas: 7 });
+  const r = adicionalNoturno({ salario: 2200, jornadaMensal: 220, horasNoturnas: 7 });
   assert.equal(r.horasFictas, 8);
   assert.equal(r.adicional, 16);
 });
