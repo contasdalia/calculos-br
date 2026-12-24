@@ -706,6 +706,25 @@ export function aluguelPFxHolding({ aluguel, imoveis = 1, residenciais = 0, iptu
   };
 }
 
+// ---------- Imóvel cedido de graça ou abaixo do mercado (holding e sócio) ----------
+// Decreto 12.955/2026, arts. 5º (partes relacionadas), 364, §§ 7º e 8º (valor de mercado), 377 (redutor social) e 379 (redução de 70%);
+// Ato Conjunto RFB/CGIBS 25/2026 (DOU de 23/12/2026), art. 3º: limites mensais sobre o valor de referência do imóvel.
+export const USO_IMOVEL = { residencial: [0.35, 0.80], comercial: [0.45, 1.00], rural: [0.30, 0.65] };
+export function imovelCedido({ valorReferencia, uso = 'residencial', cobrado = 0, cbsReferencia = CBS2027.referencia, a = ALUGUEL2027 }) {
+  if (!(valorReferencia > 0)) return { erro: 'Informe o valor do imóvel.' };
+  if (!(cobrado >= 0)) return { erro: 'O aluguel cobrado não pode ser negativo.' };
+  const lim = USO_IMOVEL[uso];
+  if (!lim) return { erro: 'Escolha o uso do imóvel.' };
+  const aliq = (1 - a.reducaoAliquota) * cbsReferencia / 100;
+  const ponta = (pct) => {
+    const mercado = valorReferencia * pct / 100, base = Math.max(mercado, cobrado);
+    const comRedutor = uso === 'residencial' ? Math.max(0, base - a.redutorSocial) * aliq : base * aliq;
+    return { pct, mercado: r2(mercado), base: r2(base), imposto: r2(base * aliq), impostoAno: r2(base * aliq * 12), comRedutor: r2(comRedutor) };
+  };
+  const min = ponta(lim[0]), max = ponta(lim[1]);
+  return { aliquota: r2(aliq * 100), min, max, situacao: cobrado >= max.mercado ? 'acima' : cobrado >= min.mercado ? 'dentro' : 'abaixo' };
+}
+
 // ---------- Energia solar (geração distribuída) com a regra do Fio B ----------
 // Lei 14.300/2022 (https://www.planalto.gov.br/ccivil_03/_ato2019-2022/2022/lei/l14300.htm):
 //  art. 27: sistemas não abrangidos pelo art. 26 (pedido de acesso após 07/01/2023) pagam, sobre toda a energia
