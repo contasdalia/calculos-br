@@ -56,7 +56,8 @@ linhaF150(e.f150[0]); // '|F150|18|270000,00|20000,00|250000,00|20833,33|50|1,65
 | Folha | `salarioLiquido`, `aumentoSalarial`, `inss`, `irrf`, `redutorIR`, `horaExtra`, `adicionalNoturno`, `insalubridade`, `periculosidade`, `salarioFamilia` |
 | Férias, 13º e rescisão | `ferias`, `decimoTerceiro`, `rescisao`, `diasAvisoPrevio`, `avosPeriodo`, `avosCalendario`, `anosCompletos`, `seguroDesemprego` |
 | Previdência | `aposentadoriaINSS`, `pontosExigidos`, `idadeProgressivaMeses`, `coeficienteINSS`, `fatorPrevidenciario` |
-| Reforma tributária | `precoCBS` (CBS 2027), `imovelCedido` (IBS/CBS do imóvel da empresa usado de graça, Ato Conjunto RFB/CGIBS 25/2026), `creditoEstoqueCBS` e `linhaF150` (crédito de CBS sobre o estoque de abertura e registro F150), `aliquotaSimples`, `simplesDentroFora` (Simples Nacional: CBS/IBS dentro ou fora do DAS), `aluguelPFxHolding` |
+| Reforma tributária | `precoCBS` (CBS 2027), `creditoPresumido` (frete de transportador autônomo e compra de produtor rural), `imovelCedido` (IBS/CBS do imóvel da empresa usado de graça, Ato Conjunto RFB/CGIBS 25/2026), `creditoEstoqueCBS` e `linhaF150` (crédito de CBS sobre o estoque de abertura e registro F150), `aliquotaSimples`, `simplesDentroFora` (Simples Nacional: CBS/IBS dentro ou fora do DAS), `aluguelPFxHolding` |
+| Aluguel | `reajusteAluguel` (acumulado de 12 meses; você passa a série mensal do IPCA, IGP-M ou INPC) |
 | MEI e Simples | `meiDas` (DAS-MEI 2026, limite de R$ 81 mil, excesso de até 20% com DAS complementar, `MEI_2027` com o limite da LC 238/2026), `dasSimples` (DAS do Simples Nacional 2026 por anexo, alíquota efetiva e Fator R) |
 | PLR | `plr` (IR da participação nos lucros 2026, tabela exclusiva e soma com parcelas do ano) |
 | À vista ou parcelado | `avistaOuParcelado` (juros embutidos no parcelamento sem juros de IPVA, IPTU e similares contra o rendimento da sua aplicação) |

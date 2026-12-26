@@ -706,6 +706,21 @@ export function aluguelPFxHolding({ aluguel, imoveis = 1, residenciais = 0, iptu
   };
 }
 
+// ---------- Crédito presumido de CBS/IBS em 2027: frete de autônomo e compra de produtor rural ----------
+// Portarias Conjuntas MF/CGIBS 16 e 17/2026 (DOU de 17/12/2026, extra); fórmula CP = VO × C ÷ (1 + C) (Decreto 12.955/2026, arts. 247 e 253).
+export const CREDITO_PRESUMIDO_2027 = {
+  frete: { cbs: 4.48, ibs: 0.054 }, rural1: { cbs: 2.32, ibs: 0.022 }, rural2: { cbs: 2.59, ibs: 0.025 }, rural3: { cbs: 4.36, ibs: 0.040 },
+  rural4: { cbs: 4.08, ibs: 0.038 }, integrado: { cbs: 1.58, ibs: 0.015 }, geral: { cbs: 3.12, ibs: 0.029 },
+};
+export function creditoPresumido({ valor, tipo = 'frete', t = CREDITO_PRESUMIDO_2027 }) {
+  if (!(valor > 0)) return { erro: 'Informe o valor pago.' };
+  const p = t[tipo];
+  if (!p) return { erro: 'Escolha o tipo de compra.' };
+  const cp = (x) => valor * (x / 100) / (1 + x / 100);
+  const cbs = r2(cp(p.cbs)), ibs = r2(cp(p.ibs)), total = r2(cbs + ibs);
+  return { percentual: p, cbs, ibs, total, liquido: r2(valor - total), contaErrada: r2(valor * (p.cbs + p.ibs) / 100) };
+}
+
 // ---------- Imóvel cedido de graça ou abaixo do mercado (holding e sócio) ----------
 // Decreto 12.955/2026, arts. 5º (partes relacionadas), 364, §§ 7º e 8º (valor de mercado), 377 (redutor social) e 379 (redução de 70%);
 // Ato Conjunto RFB/CGIBS 25/2026 (DOU de 23/12/2026), art. 3º: limites mensais sobre o valor de referência do imóvel.
@@ -1338,6 +1353,17 @@ export const CRIPTO2026 = {
 };
 
 // Domingo de Páscoa (algoritmo de Meeus/Jones/Butcher, calendário gregoriano). Devolve 'AAAA-MM-DD'.
+// Reajuste de aluguel pelo acumulado de 12 meses. `mes` (AAAA-MM) é o mês do reajuste; `serie` é { 'AAAA-MM': variação % }.
+// Usa os 12 meses que terminam no mês anterior ao reajuste; se o índice desse mês ainda não saiu, os 12 últimos publicados (provisorio).
+export function reajusteAluguel({ valor, mes, serie }) {
+  const ms = Object.keys(serie).sort(), [a, m] = mes.split('-').map(Number);
+  const alvo = m === 1 ? `${a - 1}-12` : `${a}-${String(m - 1).padStart(2, '0')}`;
+  const fim = ms.filter((x) => x <= alvo).length, janela = ms.slice(Math.max(0, fim - 12), fim);
+  if (janela.length < 12) return { erro: 'Não tenho os 12 meses do índice para esse mês.' };
+  const fator = janela.reduce((p, x) => p * (1 + serie[x] / 100), 1), novo = r2(valor * fator);
+  return { fator, percentual: r2((fator - 1) * 100), novo, diferenca: r2(novo - valor), de: janela[0], ate: janela[11], provisorio: janela[11] !== alvo, falta: alvo };
+}
+
 export function pascoa(ano) {
   const a = ano % 19, b = Math.floor(ano / 100), c = ano % 100, d = Math.floor(b / 4), e = b % 4;
   const f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3), h = (19 * a + b - d - g + 15) % 30;
