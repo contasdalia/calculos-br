@@ -382,11 +382,14 @@ export const PIS_COFINS = { presumido: 3.65, real: 9.25 };
 // Mantém a mesma margem de hoje (receita líquida − custo efetivo das compras) e calcula o preço com CBS/IBS por fora.
 // preco: preço de venda hoje, sem ICMS/ISS e com PIS/Cofins embutidos; compras: custo das compras por unidade (valor pago hoje);
 // reducaoCompras: % em que o fornecedor deve baixar o preço sem tributo (0 = não muda).
-export function precoCBS({ preco, regime = 'presumido', compras = 0, cbs = CBS2027.cbs, ibs = CBS2027.ibs, reducaoCompras = 0 }) {
+// pisCofins: % de PIS/Cofins que o produto paga hoje, quando não é o do regime (0 no produto com alíquota zero ou monofásico na revenda);
+// a mesma alíquota vale para o crédito de hoje no Lucro Real (revenda de monofásico ou de alíquota zero não dá crédito).
+export function precoCBS({ preco, regime = 'presumido', compras = 0, cbs = CBS2027.cbs, ibs = CBS2027.ibs, reducaoCompras = 0, pisCofins }) {
   if (!(preco > 0)) return { erro: 'Informe o preço de venda.' };
   if (!(regime in PIS_COFINS)) return { erro: 'Para o Simples Nacional, use o simulador do Simples (o DAS segue em 2027).' };
   if (compras < 0 || compras >= preco) return { erro: 'O custo das compras deve ser menor que o preço.' };
-  const p = PIS_COFINS[regime] / 100, t = (cbs + ibs) / 100;
+  if (pisCofins != null && !(pisCofins >= 0 && pisCofins <= 100)) return { erro: 'PIS/Cofins do produto: de 0% a 100%.' };
+  const p = (pisCofins ?? PIS_COFINS[regime]) / 100, t = (cbs + ibs) / 100;
   const creditoHoje = regime === 'real' ? compras * p : 0;
   const tributoHoje = preco * p - creditoHoje;
   const custoHoje = compras - creditoHoje;
@@ -703,6 +706,28 @@ export function aluguelPFxHolding({ aluguel, imoveis = 1, residenciais = 0, iptu
     holding: { ibsCbs: r2(ibsCbs), irpj: r2(irpj), csll: r2(csll), custo: r2(custoHolding), liquido: r2(liquidoHolding), dividendosAcima50mil: liquidoHolding > 50000 },
     diferencaMes: r2(liquidoHolding - liquidoPF), diferencaAno: r2((liquidoHolding - liquidoPF) * 12),
     melhor: Math.abs(liquidoHolding - liquidoPF) < 0.005 ? 'empate' : liquidoHolding > liquidoPF ? 'holding' : 'pf',
+  };
+}
+
+// ---------- Condomínio edilício em 2027: teste dos 80% ----------
+// LC 214/2025 art. 26, § 2º; Decreto 12.955/2026 arts. 25, § 4º (teste e opção), 360, §§ 2º e 12-A, e 379 (locação e cessão de espaço: redução de 70%;
+// gestão do condomínio pelo próprio condomínio: redução de 50%). Todos os valores são do mesmo período.
+export function condominioIbsCbs({ taxas, aluguel = 0, servicos = 0, opta = false, ref = CBS2027.referencia }) {
+  if (!(taxas > 0)) return { erro: 'Informe quanto o condomínio recebe de taxas dos moradores.' };
+  if (aluguel < 0 || servicos < 0) return { erro: 'Os valores não podem ser negativos.' };
+  const c = (v) => Math.round(v * 100), total = c(taxas) + c(aluguel) + c(servicos);
+  const abaixo = c(taxas) * 10 < total * 8; // "menos de 80%": 80% exatos não entram
+  const contribuinte = opta || abaixo;
+  const al = { aluguel: ref * 0.3, servicos: ref, taxas: ref * 0.5 };
+  const imposto = {
+    aluguel: contribuinte ? r2(aluguel * al.aluguel / 100) : 0,
+    servicos: contribuinte ? r2(servicos * al.servicos / 100) : 0,
+    taxas: opta ? r2(taxas * al.taxas / 100) : 0,
+  };
+  return {
+    total: total / 100, participacao: c(taxas) / total * 100, abaixo, contribuinte, aliquotas: al, imposto,
+    totalImposto: r2(imposto.aluguel + imposto.servicos + imposto.taxas),
+    folga: r2(taxas * 0.25 - aluguel - servicos), // quanto as outras receitas ainda podem subir sem passar de 20% do total
   };
 }
 

@@ -32,3 +32,15 @@ test('validações', () => {
   assert.ok(precoCBS({ preco: 100, regime: 'simples' }).erro);
   assert.ok(precoCBS({ preco: 100, compras: 120 }).erro);
 });
+
+test('produto com PIS/Cofins zerado hoje (cesta básica, monofásico na revenda)', () => {
+  // arroz no Presumido: hoje sem PIS/Cofins, em 2027 alíquota zero → margem 30 − 22 = 8 e o preço não muda
+  const z = precoCBS({ preco: 30, regime: 'presumido', compras: 22, cbs: 0, ibs: 0, pisCofins: 0 });
+  assert.equal(z.margem, 8); assert.equal(z.ano2027.precoFinal, 30); assert.equal(z.variacao, 0);
+  // monofásico no Lucro Real, redução de 60%: sem crédito hoje; margem 4 − 2,4 = 1,6; preço = 4 × 1,042 = 4,168 → 4,17
+  const m = precoCBS({ preco: 4, regime: 'real', compras: 2.4, cbs: 10.4 * 0.4, ibs: 0.1 * 0.4, pisCofins: 0 });
+  assert.equal(m.hoje.credito, 0); assert.equal(m.margem, 1.6); assert.equal(m.ano2027.precoFinal, 4.17);
+  // sem o parâmetro, vale o do regime
+  assert.deepEqual(precoCBS({ preco: 100, compras: 40, pisCofins: 3.65 }), precoCBS({ preco: 100, compras: 40 }));
+  assert.ok(precoCBS({ preco: 100, pisCofins: -1 }).erro); assert.ok(precoCBS({ preco: 100, pisCofins: 101 }).erro);
+});
