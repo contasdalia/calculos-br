@@ -709,6 +709,21 @@ export function aluguelPFxHolding({ aluguel, imoveis = 1, residenciais = 0, iptu
   };
 }
 
+// ---------- ICMS "por dentro" com a CBS e o IBS "por fora" (transição 2027–2032) ----------
+// valor: valor da mercadoria sem ICMS, sem CBS e sem IBS. A CBS e o IBS incidem sobre esse valor: a LC 214/2025, art. 12, § 2º,
+// I e V, tira da base deles o próprio IBS/CBS e o ICMS. O ICMS é calculado "por dentro" (LC 87/1996, art. 13, § 1º, I).
+// Dois cenários para a base do ICMS: "fora" (a CBS e o IBS não entram) e "dentro" (entram: Sefaz-SP, Respostas à Consulta
+// 32303/2025 e 32931/2025, "quando efetivamente exigíveis"). O PLP 16/2025, que tiraria os dois da base, não foi votado.
+export function icmsComCbsIbs({ valor, icms, cbs = CBS2027.cbs, ibs = CBS2027.ibs }) {
+  if (!(valor > 0)) return { erro: 'Informe o valor da mercadoria sem tributos.' };
+  if (!(icms >= 0 && icms < 100)) return { erro: 'Alíquota do ICMS: de 0% a menos de 100%.' };
+  if (!(cbs >= 0 && ibs >= 0 && cbs + ibs <= 100)) return { erro: 'Alíquotas da CBS e do IBS: de 0% a 100% somadas.' };
+  const a = icms / 100, t = (cbs + ibs) / 100, cbsIbs = valor * t;
+  const cen = (comCbsIbs) => { const base = (valor + (comCbsIbs ? cbsIbs : 0)) / (1 - a), imp = base * a; return { baseIcms: r2(base), icms: r2(imp), cbsIbs: r2(cbsIbs), total: r2(valor + cbsIbs + imp) }; };
+  const fora = cen(false), dentro = cen(true), dif = a * cbsIbs / (1 - a);
+  return { valor: r2(valor), aliquotaCbsIbs: r2(cbs + ibs), fora, dentro, diferenca: r2(dif), diferencaPct: r2(dif / (valor + cbsIbs + valor * a / (1 - a)) * 100) };
+}
+
 // ---------- Condomínio edilício em 2027: teste dos 80% ----------
 // LC 214/2025 art. 26, § 2º; Decreto 12.955/2026 arts. 25, § 4º (teste e opção), 360, §§ 2º e 12-A, e 379 (locação e cessão de espaço: redução de 70%;
 // gestão do condomínio pelo próprio condomínio: redução de 50%). Todos os valores são do mesmo período.
