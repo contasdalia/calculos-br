@@ -724,6 +724,24 @@ export function icmsComCbsIbs({ valor, icms, cbs = CBS2027.cbs, ibs = CBS2027.ib
   return { valor: r2(valor), aliquotaCbsIbs: r2(cbs + ibs), fora, dentro, diferenca: r2(dif), diferencaPct: r2(dif / (valor + cbsIbs + valor * a / (1 - a)) * 100) };
 }
 
+// ---------- Preço de venda em 2027 a partir do custo (markup com CBS, IBS e ICMS) ----------
+// custo: custo da mercadoria sem tributos recuperáveis (a CBS e o IBS da compra viram crédito; o ICMS da compra também, quando há crédito).
+// despesas e margem: % do total cobrado do cliente (comissão, cartão, frete; lucro desejado). icms: alíquota do ICMS, por dentro (0 = sem ICMS).
+// cbsIbsNaBaseIcms: true = a CBS e o IBS entram na base do ICMS (Sefaz-SP); false = não entram. Ver icmsComCbsIbs.
+// Conta: total = valor × k, com k = (1 + t) ÷ (1 − a) [na base] ou 1 + t + a ÷ (1 − a) [fora]; valor = custo ÷ (1 − (despesas + margem) × k).
+export function precoPorMarkup({ custo, margem = 0, despesas = 0, icms = 0, cbs = CBS2027.cbs, ibs = CBS2027.ibs, cbsIbsNaBaseIcms = true }) {
+  if (!(custo > 0)) return { erro: 'Informe o custo do produto.' };
+  if (!(margem >= 0 && despesas >= 0)) return { erro: 'Margem e despesas: de 0% para cima.' };
+  if (!(icms >= 0 && icms < 100)) return { erro: 'Alíquota do ICMS: de 0% a menos de 100%.' };
+  if (!(cbs >= 0 && ibs >= 0 && cbs + ibs <= 100)) return { erro: 'Alíquotas da CBS e do IBS: de 0% a 100% somadas.' };
+  const a = icms / 100, t = (cbs + ibs) / 100, dm = (despesas + margem) / 100;
+  const k = cbsIbsNaBaseIcms ? (1 + t) / (1 - a) : 1 + t + a / (1 - a);
+  if (dm * k >= 1) return { erro: 'Margem e despesas somadas não cabem no preço com esses tributos. Reduza os percentuais.' };
+  const valor = custo / (1 - dm * k), total = valor * k, vIcms = (valor + (cbsIbsNaBaseIcms ? valor * t : 0)) / (1 - a) * a;
+  return { custo: r2(custo), valorSemTributos: r2(valor), cbsIbs: r2(valor * t), icms: r2(vIcms), total: r2(total), despesas: r2(total * despesas / 100), lucro: r2(total * margem / 100),
+    markup: r2(total / custo), margemSobreValor: r2(total * margem / 100 / valor * 100) };
+}
+
 // ---------- Condomínio edilício em 2027: teste dos 80% ----------
 // LC 214/2025 art. 26, § 2º; Decreto 12.955/2026 arts. 25, § 4º (teste e opção), 360, §§ 2º e 12-A, e 379 (locação e cessão de espaço: redução de 70%;
 // gestão do condomínio pelo próprio condomínio: redução de 50%). Todos os valores são do mesmo período.
