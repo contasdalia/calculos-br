@@ -42,7 +42,9 @@ test('excesso de até 20%: DAS de excesso sobre a parte que passou do limite', (
   assert.equal(s.situacao, 'excesso-ate-20');
   assert.equal(s.excesso, 9000);
   assert.equal(s.dasExcesso.valor, 414.9);
-  assert.equal(s.desenquadramento, '1º/1/2027');
+  // 2026: regra de transição (Resolução CGSN 198/2026, art. 144-G, I): continua MEI em 2027, sem desenquadramento.
+  assert.equal(s.desenquadramento, null);
+  assert.ok(s.avisos.some((a) => a.includes('144-G') && a.includes('continua automaticamente como MEI em 2027')));
   // Comércio, R$ 97.200 (exatamente 20%): 16.200 × 3,02% = 489,24
   const c = meiDas({ atividade: 'comercio', faturamentoAno: 97200 });
   assert.equal(c.situacao, 'excesso-ate-20');

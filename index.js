@@ -614,14 +614,19 @@ export function meiDas({ atividade, faturamentoAno, mesesAtividade, transporteMu
     const valor = r2(partes.reduce((s, [v, p]) => s + v * p / 100, 0));
     const aliquota = temIcms && temIss ? Math.round((pIcms + pIss) / 2 * 1e4) / 1e4 : partes[0][1];
     avisos.push(`O DAS de excesso é pago sem multa nem juros, em parcela única junto com o DAS de janeiro de ${MEI.ano + 1} (LC 123, art. 18-A, § 10: "sem acréscimos").`);
-    avisos.push(`Comunique o desenquadramento no Portal do Simples Nacional até o último dia útil do mês seguinte ao do excesso; a partir de 1º/1/${MEI.ano + 1} a empresa passa ao Simples Nacional como microempresa (LC 123, art. 18-A, § 7º, ${proporcional ? 'IV' : 'III'}, a).`);
+    // Transição de 2026 (limite novo de R$ 110 mil em 2027): quem passou em até 20% continua no SIMEI em 2027, sem desenquadramento.
+    const transicao = MEI.ano === 2026;
+    avisos.push(transicao
+      ? `Regra de transição de 2026: quem passou do limite em até 20% continua automaticamente como MEI em 2027, sem desenquadramento (Resolução CGSN 140/2018, art. 144-G, incluído pela Resolução CGSN 198/2026, I). O DAS de excesso continua devido.`
+      : `Comunique o desenquadramento no Portal do Simples Nacional até o último dia útil do mês seguinte ao do excesso; a partir de 1º/1/${MEI.ano + 1} a empresa passa ao Simples Nacional como microempresa (LC 123, art. 18-A, § 7º, ${proporcional ? 'IV' : 'III'}, a).`);
     return {
       ...base, faturamentoAno: fat, situacao: 'excesso-ate-20', excesso, percentualExcesso,
       dasExcesso: { aliquota, partes: partes.map(([v, p]) => ({ base: r2(v), percentual: p, valor: r2(v * p / 100) })), valor, vencimento: `junto com o DAS de janeiro de ${MEI.ano + 1}, que vence em fevereiro de ${MEI.ano + 1}` },
-      desenquadramento: `1º/1/${MEI.ano + 1}`, avisos,
+      desenquadramento: transicao ? null : `1º/1/${MEI.ano + 1}`, avisos,
     };
   }
   avisos.push(`Faturamento mais de 20% acima do limite: o desenquadramento vale desde ${proporcional ? 'a abertura' : `1º/1/${MEI.ano}`} e os tributos do período são recalculados pelas regras gerais do Simples Nacional, com juros e multa de mora (LC 123, art. 18-A, § 7º, ${proporcional ? 'IV' : 'III'}, b, e § 9º).`);
+  if (MEI.ano === 2026) avisos.push(`Transição de 2026: se o faturamento do ano ficou em até R$ 110.000,00 (proporcional aos meses, para quem abriu em 2026), dá para pedir nova opção pelo SIMEI em janeiro de 2027; acima disso, não (Resolução CGSN 140/2018, art. 144-G, incluído pela Resolução CGSN 198/2026, II e III). O desenquadramento de 2026 continua valendo.`);
   return {
     ...base, faturamentoAno: fat, situacao: 'excesso-acima-20', excesso, percentualExcesso, dasExcesso: null,
     desenquadramento: proporcional ? 'retroativo à abertura' : `retroativo a 1º/1/${MEI.ano}`, avisos,
